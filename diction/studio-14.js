@@ -305,7 +305,7 @@
         field('reason',w.neighbor?'Which would you choose in a sentence of your own, and why?':'Write a sentence using this sense. What would a simpler alternative change?',a.reason,true,true)+
         '<button class="primary">Compare usage</button></form>';
     }else{
-      content='<span class="eyebrow">Compare usage</span><h2>'+e(w.word)+'</h2><blockquote>'+e(a.reason)+'</blockquote>'+
+      content='<span class="eyebrow">Compare usage</span><h2>'+e(w.word)+'</h2><p>'+e(w.sense)+'</p><blockquote>'+e(a.reason)+'</blockquote>'+
         '<p>'+e(w.contrast||'Read your sentence aloud. Does the word fit its context, and would the simpler choice change the reader’s impression?')+'</p>'+example+
         '<fieldset class="coach-rating"><legend>Does your example fit the sense you studied?</legend><div class="actions">'+
         btn('pk-fits','Fits this sense','primary')+btn('pk-revise','Needs another try')+'</div></fieldset>';
