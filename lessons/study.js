@@ -6,6 +6,29 @@
   let current, units = [], step = 0, session, returnFromSource;
   let generation = 0, banks, loading, dueTimer;
   const positions = new Map();
+  const viewKey = "ns.lesson-view.v1";
+  const practiceModes = ["practice", "apply", "review"];
+
+  function rememberView(mode) {
+    try {
+      if (mode === "learn") sessionStorage.removeItem(viewKey);
+      else sessionStorage.setItem(viewKey, JSON.stringify({track:current.track, lessonId:current.lesson.id, mode, origin:mode === "text" ? returnFromSource : undefined}));
+    } catch { /* Reading and practice also work without session storage. */ }
+  }
+  function resumeView() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(viewKey));
+      if (saved?.track !== current.track || saved.lessonId !== current.lesson.id) return "learn";
+      if (saved.mode === "text") {
+        const origin = saved.origin;
+        if (origin && ["fiction","vocabulary"].includes(origin.track) && typeof origin.lessonId === "string" &&
+            practiceModes.includes(origin.mode) && window.NovelPractice.hasResume(origin.track, origin.lessonId, origin.mode)) returnFromSource = origin;
+        return "text";
+      }
+      if (practiceModes.includes(saved.mode) && window.NovelPractice.hasResume(saved.track, saved.lessonId, saved.mode)) return saved.mode;
+    } catch { /* A new lesson starts at its saved reading position. */ }
+    return "learn";
+  }
 
   function node(tag, text, cls) {
     const el = document.createElement(tag);
@@ -133,23 +156,22 @@
         el.disabled = true;
         el.classList.toggle("correct-choice", index === correct);
         el.classList.toggle("chosen", index === answer);
-        const notes = [index === correct ? "correct answer" : "", index === answer ? "your answer" : ""].filter(Boolean);
-        if (notes.length) el.append(node("span", ", " + notes.join(", "), "vh"));
+        if (index === correct || index === answer) {
+          const note = index === answer && index === correct ? "Your answer · Correct" : index === correct ? "Correct answer" : "Your answer";
+          el.append(node("span", note, "choice-result"));
+        }
       }
       // The phrase sits in the passage when the scene holds the answer, otherwise in the right choice.
-      let anchor = passage;
       if (!annotate(passage, scene, phrase)) {
-        anchor = choices;
         const text = choices.querySelector('[data-choice="' + correct + '"] .choice-text');
         if (text) annotate(text, items[correct], phrase);
       }
-      const hint = anchor === passage ? "Look again at the underlined phrase." : "Look at the other choice.";
-      const result = node("h4", answer === correct ? "Exactly." : hint);
+      const result = node("h4", answer === correct ? "Why your answer fits" : "Why the other answer fits");
       response.replaceChildren(result, node("p", explanation));
-      anchor.after(response);
       response.hidden = false;
       focus(result);
-      next.textContent = "Continue lesson";
+      next.textContent = "Start reading";
+      next.className = "practice-primary";
     }
     const items = [left,right];
     const order = Math.random() < .5 ? [0,1] : [1,0];
@@ -162,8 +184,8 @@
       choices.append(choice);
     }
     choices.setAttribute("aria-label", question);
-    const next = button("Read the lesson", "study-link", () => goStep(1));
-    card.append(picker("Opening exercise"), heading, passage, prompt, choices, response, next);
+    const next = button("Skip question and read", "study-link", () => goStep(1));
+    card.append(picker("Opening question"), heading, passage, prompt, choices, response, next);
     root.append(card);
     if (moveFocus) focus(heading);
   }
@@ -172,10 +194,10 @@
     return unit.title;
   }
   function picker(caption) {
-    const label = node("label", caption, "section-picker");
+    const label = node("label", "Contents · " + caption, "section-picker");
     const select = node("select");
     select.setAttribute("aria-label", caption + ", jump to lesson section");
-    select.append(new Option("Opening exercise", "0"));
+    select.append(new Option("Opening question", "0"));
     units.forEach((unit, i) => select.append(new Option(sectionLabel(unit, i), String(i + 1))));
     select.value = String(step);
     select.addEventListener("change", () => goStep(Number(select.value)));
@@ -226,14 +248,18 @@
       const title = node("h2", grade === "good" ? "Section recalled" : "Section checked");
       const msg = grade === "good" ? "You can continue or return to the passage." : card.untracked ? "Read the section again to find the detail you missed." : "This question will return in spaced review. You can reread the passage now.";
       const actions = node("div", null, "practice-actions");
-      actions.append(advanceButton(), button("Reread section", "study-link", () => show("learn",true)));
+      if (step < units.length) actions.append(advanceButton());
+      else $("lesson-footer").hidden = false;
+      actions.append(button("Reread section", "study-link", () => show("learn",true)));
       panel.append(node("p",unit.title,"study-kicker"), title, node("p",msg), actions);
       work.replaceChildren(panel);
       focus(title);
     }});
   }
   function advanceButton() {
-    return step < units.length ? button("Next section", "practice-primary", () => goStep(step + 1)) : button("Practice this lesson", "practice-primary", () => show("practice",true));
+    const next = button("Next section", "practice-primary section-next", () => goStep(step + 1));
+    next.append(node("span", sectionLabel(units[step], step), "next-section-title"));
+    return next;
   }
 
   function guided(moveFocus) {
@@ -256,11 +282,9 @@
     }
     const actions = node("div", null, "practice-actions guided-actions");
     const card = /^(sources?|source notes|further reading)(\b|$)/i.test(unit.title) ? null : checkFor(unit);
-    if (card) {
-      actions.append(button("Recall without notes", "practice-primary", () => startCheck(unit,checkFor(unit) || card)));
-      const next = advanceButton(); next.className = "study-link"; actions.append(next);
-    } else actions.append(advanceButton());
-    actions.append(button("Previous section","study-link",() => goStep(step-1)));
+    if (step < units.length) actions.append(advanceButton());
+    if (card) actions.append(button("Test yourself on this section", "study-link", () => startCheck(unit,checkFor(unit) || card)));
+    actions.append(button(step === 1 ? "Back to opening question" : "Previous section","study-link",() => goStep(step-1)));
     container.append(header,reading);
     window.NovelWorkbook?.append(container,{track:current.track,lessonId:current.lesson.id,lesson:current.lesson,unit});
     container.append(actions);
@@ -269,9 +293,14 @@
 
   function setView(mode) {
     for (const btn of document.querySelectorAll("[data-view]")) btn.setAttribute("aria-pressed", String(btn.dataset.view === mode || (["review","apply"].includes(mode) && btn.dataset.view === "practice")));
+    const resume = !practiceModes.includes(mode) && window.NovelPractice.hasResume(current.track,current.lesson.id,"practice");
+    document.querySelector('[data-view="practice"]').textContent = resume ? "Resume practice" : "Practice";
     $("source-pane").hidden = mode !== "text";
     work.hidden = mode === "text";
-    $("lesson-footer").hidden = !["learn","text"].includes(mode);
+    const atEnd = mode === "learn" && step > 0 && step === units.length;
+    $("lesson-footer").hidden = mode !== "text" && !(mode === "learn" && step > 0);
+    $("end-title").hidden = !atEnd;
+    $("end-practice").hidden = !atEnd;
     $("return-practice").hidden = !returnFromSource;
     $("look-up").hidden = true;
   }
@@ -288,6 +317,7 @@
     // A draft is saved as it is written; any change of view returns to the lesson.
     window.NovelWorkbook?.closeDraft({quiet: true});
     dispose();
+    rememberView(mode);
     setView(mode);
     if (mode === "text") {
       work.replaceChildren();
@@ -306,7 +336,7 @@
       if (ticket !== generation) return;
       const {track,lesson} = current;
       const origin = {track,lessonId:lesson.id,mode};
-      session = window.NovelPractice.mount({root:work,track,lesson,mode,banks,onProgress:refreshReview,onExit:() => show("learn",true),onSource:source => openSource(source,origin)});
+      session = window.NovelPractice.mount({root:work,track,lesson,mode,banks,onProgress:refreshReview,onExit:() => show("learn",true),onActivity:showActivity,onSource:source => openSource(source,origin)});
       refreshReview();
     } catch {
       if (ticket !== generation) return;
@@ -318,11 +348,12 @@
     units = sectionUnits(current.lesson,current.track);
     step = rememberedStep();
     returnFromSource = null;
-    show("learn");
+    show(resumeView());
     loadBanks().then(refreshReview).catch(() => {});
   }
 
   for (const btn of document.querySelectorAll("[data-view]")) btn.addEventListener("click", () => { if (current) show(btn.dataset.view,true); });
+  $("end-practice").addEventListener("click", () => show("practice",true));
   $("return-practice").addEventListener("click", async () => {
     const origin = returnFromSource;
     if (!origin) return;

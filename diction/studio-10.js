@@ -33,9 +33,10 @@
     if (!data) {D.root.innerHTML='<h1>English dictionary</h1><p>The word index could not be opened.</p>';return;}
     const from = {query:String(options.query || '').slice(0,180),page:Math.max(0,Math.floor(Number(options.page)||0))};
     if(options.pack) from.pack=String(options.pack);
-    if (options.word && String(options.word).trim()) {entry(data,String(options.word).trim().slice(0,180),from);return;}
+    if (options.word && String(options.word).trim()) {entry(String(options.word).trim().slice(0,180),from);return;}
     const heads=data.headwords;
-    D.root.innerHTML='<section class="dict-page"><header class="pagehead dict-head"><h1>Dictionary</h1><a href="#lexicon">Browse word studies</a></header>'+
+    const backToPack=from.pack?'<a class="back" href="#packs?'+esc(new URLSearchParams({id:from.pack}).toString())+'">Back to pack</a>':'';
+    D.root.innerHTML='<section class="dict-page">'+backToPack+'<header class="pagehead dict-head"><h1>Dictionary</h1><a href="#lexicon">Browse word studies</a></header>'+
       '<div class="dict-catalog"><form id="dict-search" role="search"><label for="dict-query">Look up a word or phrase</label><div><input type="search" id="dict-query" autocomplete="off" spellcheck="false" maxlength="180" placeholder="e.g. temper" value="'+esc(from.query)+'"><button type="submit" class="primary">Look up</button></div></form>'+
       '<p class="dict-counts">'+fmt(data.counts.headwords)+' indexed entries · '+fmt(data.counts.defined)+' with offline meanings</p></div><div id="dictionary-import"></div>'+
       '<div class="dict-browse" aria-label="Browse by initial letter"><button type="button" data-letter="">All</button>'+
@@ -65,7 +66,11 @@
       }
     }
     input.oninput=()=>{page=0; update(true);};
-    q('#dict-search').onsubmit=e=>{e.preventDefault();if (input.value.trim()) open(input.value.trim()); else input.focus();};
+    q('#dict-search').onsubmit=e=>{
+      e.preventDefault();
+      const query=input.value.trim();
+      if(query)open(D.defineWord(query).word||query);else input.focus();
+    };
     root.addEventListener('click',e=>{
       const b=e.target.closest('button'); if(!b || !root.contains(b)) return;
       if ('letter' in b.dataset) {input.value=b.dataset.letter;page=0;update(true);}
@@ -105,20 +110,22 @@
     const senses=payload.en.flatMap(group=>(Array.isArray(group.definitions)?group.definitions:[]).map(s=>({pos:asText(group.partOfSpeech),definition:asText(s.definition),source,online:true}))).filter(s=>s.definition);
     return senses;
   }
-  function entry(data, searched, from, edits={}) {
-    const at=lowerBound(data.headwords,folded(searched));
-    const found=at<data.headwords.length && folded(data.headwords[at])===folded(searched);
-    const word=found?data.headwords[at]:searched;
-    const local=data.lookup(word).filter(s=>s.definition).map(s=>({...s,source:s.source || data.source}));
+  function entry(searched, from, edits={}) {
+    const exact=D.lookupTerm(searched,0);
+    const word=exact.word || searched, local=exact.senses;
     const study=(D.words||[]).find(w=>folded(w.word)===folded(word));
     if(study && !local.some(s=>s.definition===study.sense)) local.push({pos:'Writing study',definition:study.sense,source:'Diction word study'});
     let senses=[...local,...(cachedOnline.get(word)||[])], selected=senses.length?0:-1;
+    const saveButton=(dest,label,primary)=>'<button type="submit" class="'+(primary?'primary':'secondary')+'" name="dest" value="'+dest+'">'+label+'</button>';
+    const saveActions=from.pack
+      ? saveButton('packs','Add to this pack',true)+saveButton('notebook','Save to notebook',false)
+      : saveButton('notebook','Save to notebook',true)+saveButton('packs','Add to a pack',false);
     if(edits.personal) selected=-1;
     else if(edits.definition) {const i=senses.findIndex(s=>s.definition===edits.definition && s.source===edits.source);if(i>=0)selected=i;}
-    D.root.innerHTML='<section class="dict-page"><button class="back" type="button" data-action="back">Back to dictionary</button><header class="pagehead dict-entry-head"><h1>'+esc(word)+'</h1><p>'+(found?'Indexed headword':'Outside the offline index')+'</p></header>'+
+    D.root.innerHTML='<section class="dict-page"><button class="back" type="button" data-action="back">Back to dictionary</button><header class="pagehead dict-entry-head"><h1 tabindex="-1">'+esc(word)+'</h1></header>'+
       '<div class="dict-detail"><article class="panel dict-sense-panel"><h2>Meanings</h2><div id="dict-senses"></div>'+(!local.length?'<div id="dictionary-import"></div>':'')+'<div class="dict-online"><p id="dict-online-status" aria-live="polite"></p><div class="actions">'+button('online','Load English meanings online','secondary')+link(entryUrl(word),'Read on Wiktionary')+'</div><p class="dict-meta">Online lookup sends this headword to English Wiktionary.</p></div></article>'+
-      '<form class="panel dict-save"><h2>Study this sense</h2><p id="dict-selection" class="dict-selected" aria-live="polite"></p><div id="dict-custom"><label class="field-label" for="dict-meaning">Meaning in your own words</label><textarea id="dict-meaning" maxlength="600" rows="3"></textarea></div>'+
-      '<label class="field" for="dict-example"><span class="field-label">Your example sentence (optional)</span><textarea id="dict-example" maxlength="2200" rows="3"></textarea></label><div class="actions"><button type="submit" class="primary" name="dest" value="packs">'+(from.pack?'Add to this pack':'Add to a pack')+'</button><button type="submit" class="secondary" name="dest" value="notebook">Save to notebook</button></div><p class="dict-meta">Adding a sense to a pack also saves it in your notebook.</p></form></div></section>';
+      '<form class="panel dict-save"><h2>Save this meaning</h2><p id="dict-selection" class="dict-selected" aria-live="polite"></p><div id="dict-custom"><label class="field-label" for="dict-meaning">Meaning in your own words</label><textarea id="dict-meaning" maxlength="600" rows="3"></textarea></div>'+
+      '<label class="field" for="dict-example"><span class="field-label">Your example sentence (optional)</span><textarea id="dict-example" maxlength="2200" rows="3"></textarea></label><div class="actions">'+saveActions+'</div><p class="dict-meta">Adding a sense to a pack also saves it in your notebook.</p></form></div></section>';
     const root=D.root.querySelector('.dict-page'), q=sel=>root.querySelector(sel), container=q('#dict-senses');
     if(edits.meaning)q('#dict-meaning').value=edits.meaning;
     if(edits.example)q('#dict-example').value=edits.example;
@@ -127,7 +134,7 @@
       const current=senses[selected];
       q('#dict-custom').hidden=!!current;
       q('#dict-meaning').required=!current;
-      q('#dict-selection').textContent=current?current.definition:'Write a cue that will help you recall this word.';
+      q('#dict-selection').textContent=current?current.definition:'Write the meaning you want to remember.';
     }
     function showSenses() {
       const parts=[...new Set(senses.map(s=>s.pos).filter(Boolean))];
@@ -147,7 +154,7 @@
       let s=senses[selected];
       if(!s){const cue=q('#dict-meaning');if(!cue.value.trim()){cue.value='';cue.reportValidity();return;}s={pos:'',definition:cue.value.trim(),source:'Writer’s own meaning'};}
       const note=noteFor(word,s,q('#dict-example').value.trim(),selected===-1);
-      if(e.submitter?.value==='notebook')D.go('notebook',{id:note.id});else D.go('packs',{addNote:note.id,pack:from.pack});
+      if((e.submitter?.value||(from.pack?'packs':'notebook'))==='notebook')D.go('notebook',{id:note.id});else D.go('packs',{addNote:note.id,pack:from.pack});
     };
     q('[data-action="back"]').onclick=()=>D.go('dictionary',from);
     const online=q('[data-action="online"]'),status=q('#dict-online-status');
@@ -169,7 +176,7 @@
     };
     showSenses();
     if(!local.length)D.showDictionaryImport?.(q('#dictionary-import'),()=>{
-      entry(D.dictionaryData,word,from,{definition:senses[selected]?.definition,source:senses[selected]?.source,
+      entry(word,from,{definition:senses[selected]?.definition,source:senses[selected]?.source,
         personal:selected===-1 && !!q('#dict-meaning').value.trim(),meaning:q('#dict-meaning').value,example:q('#dict-example').value});
     });
   }

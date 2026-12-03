@@ -7,21 +7,21 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1a15">
   <title>Lessons · Novel Studio</title>
   <link rel="stylesheet" href="../theme.css?v=1">
-  <link rel="stylesheet" href="reader.css?v=5">
-  <link rel="stylesheet" href="study.css?v=5">
+  <link rel="stylesheet" href="reader.css?v=6">
+  <link rel="stylesheet" href="study.css?v=6">
   <link rel="stylesheet" href="sheets.css?v=2">
-  <link rel="stylesheet" href="workbook.css?v=1">
-  <link rel="stylesheet" href="../journey.css?v=3">
+  <link rel="stylesheet" href="workbook.css?v=2">
+  <link rel="stylesheet" href="../journey.css?v=4">
   <script defer src="../learning.js?v=1"></script>
-  <script defer src="../journey.js?v=3"></script>
+  <script defer src="../journey.js?v=4"></script>
   <script defer src="sheet.js?v=2"></script>
   <script defer src="openers.js?v=2"></script>
   <script defer src="schedule.js?v=3"></script>
-  <script defer src="practice.js?v=3"></script>
-  <script defer src="workbook.js?v=4"></script>
-  <script defer src="study.js?v=5"></script>
-  <script defer src="reader.js?v=5"></script>
-  <script defer src="lookup.js?v=1"></script>
+  <script defer src="practice.js?v=4"></script>
+  <script defer src="workbook.js?v=5"></script>
+  <script defer src="study.js?v=6"></script>
+  <script defer src="reader.js?v=6"></script>
+  <script defer src="lookup.js?v=2"></script>
   <script defer src="originals.js?v=2"></script>
 </head>
 <body>
@@ -34,7 +34,8 @@
           <button type="button" data-track="fiction" aria-pressed="false">Fiction</button>
           <button type="button" data-track="vocabulary" aria-pressed="false">Vocabulary</button>
         </div>
-        <p id="progress" class="progress" hidden></p>
+        <input type="search" value="" id="lesson-search" class="lesson-search" placeholder="Find a lesson by title or week" aria-label="Find a lesson by title or week" aria-controls="lesson-list">
+        <p id="progress" class="progress" role="status" hidden></p>
       </header>
       <nav id="lesson-list" class="lesson-list" aria-label="Lessons in this course"></nav>
     </aside>
@@ -50,18 +51,21 @@
           <h1 id="lesson-title" tabindex="-1"></h1>
         </header>
         <nav class="study-modes" aria-label="Lesson views">
-          <button type="button" data-view="learn" aria-pressed="true">Lesson</button>
+          <button type="button" data-view="learn" aria-pressed="true">Read</button>
           <button type="button" data-view="practice" aria-pressed="false">Practice</button>
-          <button type="button" data-view="text" aria-pressed="false">Reference</button>
+          <button type="button" data-view="text" aria-pressed="false">Full text &amp; PDF</button>
         </nav>
         <section id="study-work" aria-label="Study workspace"></section>
         <div id="source-pane" hidden>
           <button id="return-practice" class="secondary" type="button" hidden>Return to practice</button>
           <section id="lesson-originals" aria-label="Original lesson PDF"></section>
+          <p id="lookup-hint" class="sheet-note" hidden>Select a word in the lesson text to look up its meaning.</p>
           <div id="lesson-body" class="lesson-body"></div>
         </div>
         <footer id="lesson-footer" class="lesson-footer">
+          <h2 id="end-title" hidden>End of lesson</h2>
           <button id="complete" class="complete" type="button" aria-pressed="false"><span class="check" aria-hidden="true"></span><span id="complete-label">Mark lesson complete</span></button>
+          <button id="end-practice" class="study-link" type="button" hidden>Practice this lesson</button>
           <nav class="turn" aria-label="Previous and next lessons">
             <a id="prev" rel="prev" hidden><span>Previous lesson</span><strong></strong></a>
             <a id="next" rel="next" hidden><span>Next lesson</span><strong></strong></a>
@@ -84,6 +88,7 @@
         <button type="button" data-sheet-track="fiction" aria-pressed="true">Fiction</button>
         <button type="button" data-sheet-track="vocabulary" aria-pressed="false">Vocabulary</button>
       </div>
+      <input type="search" value="" id="sheet-search" class="lesson-search" placeholder="Find a lesson by title or week" aria-label="Find a lesson by title or week" aria-controls="sheet-list">
       <p id="sheet-progress" class="sheet-note" aria-live="polite"></p>
       <nav id="sheet-list" class="lesson-list sheet-list" aria-label="Lessons in this course"></nav>
     </div>
@@ -98,7 +103,7 @@
       <div id="lookup-results"></div>
       <p id="lookup-status" class="sheet-note" role="status"></p>
       <div class="sheet-actions">
-        <button type="button" id="lookup-open" class="sheet-link" data-dismiss>Open in Word tools</button>
+        <button type="button" id="lookup-open" class="sheet-link">Open full dictionary entry</button>
       </div>
     </div>
   </dialog>

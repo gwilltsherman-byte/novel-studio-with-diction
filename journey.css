@@ -30,7 +30,7 @@
 }
 #learning-journey::backdrop { background:var(--ns-backdrop,#11251c70); }
 #learning-journey * { box-sizing:border-box; }
-#learning-journey [hidden] { display:none; }
+#learning-journey [hidden] { display:none!important; }
 #learning-journey :focus-visible { outline:2px solid var(--ns-focus,#8a6a1c); outline-offset:2px; }
 #learning-journey h2, #learning-journey h3, #learning-journey p, #learning-journey ul { margin:0; }
 #learning-journey h2, #learning-journey h3 {
@@ -70,7 +70,15 @@
 }
 #learning-journey .journey-status { flex:none; text-align:right; }
 #learning-journey .journey-achieved { color:var(--journey-accent); font-weight:650; }
-#learning-journey .journey-review { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 .8rem; }
+#learning-journey .journey-review { padding:.8rem 0 .6rem; border-top:1px solid var(--journey-line); }
+#learning-journey .journey-lesson:not([hidden]) + .journey-review { border-top:0; }
+#learning-journey .journey-queues { display:grid; gap:.45rem; margin-top:.55rem; }
+#learning-journey .journey-queue {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 .75rem;
+}
+#learning-journey .journey-queue h4 { grid-column:1; margin:0; font:600 .94rem/1.4 var(--ns-sans,"Avenir Next",Avenir,system-ui,sans-serif); }
+#learning-journey .journey-queue .journey-note { grid-column:1; }
+#learning-journey .journey-queue button { grid-column:2; grid-row:1/3; }
 #learning-journey .journey-action {
   text-align:start; padding:.45rem 0; text-decoration:underline; text-underline-offset:.22em; text-decoration-thickness:1px;
 }
@@ -95,6 +103,9 @@
 @media (max-width:500px) {
   #learning-journey { width:100%; max-height:calc(100vh - 1rem); max-height:calc(100dvh - max(1rem,env(safe-area-inset-top))); margin:auto 0 0; border-radius:.9rem .9rem 0 0; }
   #learning-journey .journey-inner { padding-bottom:max(.7rem,env(safe-area-inset-bottom)); }
+}
+@media (max-width:370px) {
+  #learning-journey .journey-queue { display:flex; align-items:start; flex-direction:column; }
 }
 .journey-standalone-bar {
   box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; gap:1rem;

@@ -21,10 +21,9 @@
   function appLink(track, action) {
     const target = new URL("../", location.href);
     const lesson = currentLesson();
-    if (action) target.searchParams.set("activity", action === "lesson-review" ? "review" : action);
-    const wordReview = standalone === "diction" && action === "review" && window.Diction?.reviewStatus?.();
-    if (standalone === "diction" && (!action || wordReview?.due || wordReview?.nextDue)) {
-      target.hash = "word-tools";
+    if (action) target.searchParams.set("activity", action.endsWith("-review") ? "review" : action);
+    if (action === "word-review" || (!action && standalone === "diction")) {
+      target.hash = action ? "word-tools/review" : "word-tools";
     } else {
       target.hash = "lessons/" + track + (lesson?.track === track ? "/" + lesson.lesson : "");
     }
@@ -64,10 +63,10 @@
         <h3 id="journey-lesson-title"></h3>
         <ul class="journey-lesson-marks" aria-label="Lesson milestones"></ul>
       </section>
-      <div class="journey-review">
-        <button type="button" class="journey-action journey-review-action"></button>
-        <p class="journey-note" hidden></p>
-      </div>
+      <section class="journey-review" aria-labelledby="journey-review-title" hidden>
+        <h3 id="journey-review-title">Review</h3>
+        <div class="journey-queues"></div>
+      </section>
       <section class="journey-practice" aria-labelledby="journey-practice-title">
         <h3 id="journey-practice-title">Practice</h3>
         <div class="journey-actions">
@@ -119,7 +118,8 @@
   document.body.append(announcement);
 
   let snapshot = window.NovelLearning.snapshot();
-  let scheduled = null;
+  let queues = {};
+  let wordDueTimer;
   const names = {fiction:"Fiction", vocabulary:"Vocabulary"};
   function recordRow(list, label) {
     const row = element("li");
@@ -144,21 +144,37 @@
     ["Later-day recall in both courses", d => d.tracks.fiction.retained > 0 && d.tracks.vocabulary.retained > 0]
   ].map(([label, earned]) => ({earned, status:recordRow(find(".journey-lifetime-list"), label)}));
 
+  const reviewRows = [
+    {key:"lessons", label:"Lesson questions", action:"lesson-review"},
+    {key:"diction", label:"Saved words", action:"word-review"}
+  ].map(({key, label, action}) => {
+    const row = element("div", "journey-queue");
+    const heading = element("h4", "", label);
+    const status = element("p", "journey-note");
+    const button = element("button", "journey-action");
+    button.type = "button";
+    button.addEventListener("click", () => start(action, key === "diction" ? "vocabulary" : currentTrack()));
+    row.append(heading, status, button);
+    find(".journey-queues").append(row);
+    return {key, row, status, button};
+  });
   function start(action, track) {
-    dialog.close();
-    if (!standalone) {
-      window.dispatchEvent(new CustomEvent("ns-journey-action", {detail:{action, track}}));
-    } else if (standalone === "lessons" && track === currentLesson()?.track && window.NovelStudy?.showActivity) {
-      window.NovelStudy.showActivity(action === "lesson-review" ? "review" : action);
-    } else {
-      location.assign(appLink(track,action));
-    }
+    dismiss(() => {
+      if (!standalone) {
+        window.dispatchEvent(new CustomEvent("ns-journey-action", {detail:{action, track}}));
+      } else if (standalone === "diction" && action === "word-review" && window.Diction?.go) {
+        window.Diction.go("review");
+      } else if (standalone === "lessons" && track === currentLesson()?.track && window.NovelStudy?.showActivity) {
+        window.NovelStudy.showActivity(action === "lesson-review" ? "review" : action);
+      } else {
+        location.assign(appLink(track,action));
+      }
+    });
   }
   for (const button of dialog.querySelectorAll("[data-track]")) {
     button.addEventListener("click", () => start("practice", button.dataset.track));
   }
   find(".journey-apply").addEventListener("click", () => start("apply", currentTrack()));
-  find(".journey-review-action").addEventListener("click", () => start(currentLesson() ? "lesson-review" : "review", currentTrack()));
 
   function when(time) {
     const date = new Date(time);
@@ -189,17 +205,19 @@
       const achievements = snapshot.lessons?.[lesson.track]?.[lesson.lesson];
       for (const {key, status} of marks) setStatus(status, achievements?.[key] > 0, "Not yet");
     }
-    const queue = lesson && !standalone ? scheduled?.lessons : scheduled;
-    const reviewAction = find(".journey-review-action");
-    if (lesson) {
-      reviewAction.textContent = queue?.resumable ? "Resume lesson review" : "Review both courses";
-    } else {
-      reviewAction.textContent = queue?.due ? "Review due items" : "Review schedule";
+    find(".journey-review").hidden = !queues.lessons && !queues.diction;
+    for (const {key, row, status, button} of reviewRows) {
+      const queue = queues[key];
+      row.hidden = !queue;
+      if (!queue) continue;
+      const notes = [queue.due.toLocaleString() + " due"];
+      if (queue.nextDue > Date.now()) notes.push("Next due " + when(queue.nextDue));
+      status.textContent = notes.join(" · ");
+      button.hidden = !queue.resumable && !queue.due;
+      button.textContent = queue.resumable
+        ? key === "lessons" ? "Resume lesson review" : "Resume word review"
+        : key === "lessons" ? "Review lessons" : "Review words";
     }
-    const note = find(".journey-note");
-    note.textContent = queue?.due ? queue.due + (queue.due === 1 ? " item due" : " items due")
-      : queue?.nextDue > Date.now() ? "Next review " + when(queue.nextDue) : "";
-    note.hidden = !note.textContent;
     find(".journey-apply").textContent = "Apply a " + currentTrack() + " skill";
     const days = snapshot.totals.days;
     find(".journey-totals").textContent = snapshot.xp.toLocaleString() + " XP across " + days.toLocaleString() + (days === 1 ? " practice day" : " practice days");
@@ -214,24 +232,104 @@
     }
     for (const {earned, status} of lifetime) setStatus(status, earned(snapshot), "Not yet");
     find(".journey-storage").hidden = snapshot.storageAvailable;
+    clearTimeout(wordDueTimer);
+    const nextWord = queues.diction?.nextDue;
+    if (dialog.open && Number.isFinite(nextWord)) {
+      const delay = Math.max(50, Math.min(2147483647, nextWord - Date.now() + 25));
+      wordDueTimer = setTimeout(() => {
+        if (standalone === "diction") refresh();
+        else window.CombinedStudio?.refreshWordReview?.();
+      }, delay);
+    }
   }
   function refresh() {
-    if (standalone === "diction" && window.Diction?.reviewStatus) scheduled = window.Diction.reviewStatus();
+    if (standalone === "diction" && window.Diction?.reviewStatus) queues.diction = window.Diction.reviewStatus();
     snapshot = window.NovelLearning.snapshot();
     render();
   }
-  trigger.addEventListener("click", () => {
+  // A same-URL entry lets Back dismiss Progress without moving either workspace.
+  let progressEntry = null, dismissing = false, afterDismiss = null, canonicalTraversal = null;
+  const marker = "nsProgressBase";
+  function openProgress(restore = false) {
+    if (dialog.open || dismissing) return;
+    if (!restore) {
+      try { history.pushState({...history.state, [marker]:location.href}, "", location.href); }
+      catch { /* The dialog also works when history writes are unavailable. */ }
+    }
+    const base = history.state?.[marker];
+    progressEntry = base ? {base, url:location.href} : null;
+    dialog.showModal();
     refresh();
-    if (!dialog.open) dialog.showModal();
     trigger.setAttribute("aria-expanded","true");
     find("#journey-title").focus({preventScroll:true});
+    window.dispatchEvent(new Event("ns-progress-open"));
+  }
+  function finishDismissal(restoreFocus = true) {
+    const focusedInside = dialog.contains(document.activeElement) || document.activeElement === document.body;
+    progressEntry = null;
+    afterDismiss = null;
+    dismissing = false;
+    clearTimeout(wordDueTimer);
+    if (dialog.open) dialog.close();
+    trigger.setAttribute("aria-expanded","false");
+    if (restoreFocus && focusedInside) trigger.focus({preventScroll:true});
+  }
+  function dismiss(action = null) {
+    if (dismissing) return;
+    if (progressEntry && history.state?.[marker] === progressEntry.base) {
+      afterDismiss = action;
+      dismissing = true;
+      try { history.back(); return; } catch { /* Fall back to direct dismissal. */ }
+    }
+    finishDismissal();
+    action?.();
+  }
+  function replaceAddressIfOpen(hash) {
+    if (!progressEntry || history.state?.[marker] !== progressEntry.base) return false;
+    history.replaceState(history.state, "", hash);
+    progressEntry.url = location.href;
+    return true;
+  }
+  window.addEventListener("popstate", event => {
+    if (history.state?.[marker]) {
+      openProgress(true);
+      return;
+    }
+    if (!progressEntry) return;
+    const {base, url} = progressEntry;
+    const backToWorkspace = location.href === base || location.href === url;
+    const action = backToWorkspace ? afterDismiss : null;
+    if (backToWorkspace) {
+      // A lesson or dictionary entry may have resolved its final address while
+      // Progress was open. Put that address on the underlying entry as well.
+      if (location.href !== url) {
+        canonicalTraversal = {from:url, to:location.href};
+        history.replaceState(history.state, "", url);
+      }
+      event.stopImmediatePropagation();
+    }
+    finishDismissal(backToWorkspace);
+    action?.();
+  }, true);
+  window.addEventListener("hashchange", event => {
+    const sameWorkspace = canonicalTraversal && event.oldURL === canonicalTraversal.from && event.newURL === canonicalTraversal.to;
+    canonicalTraversal = null;
+    if (sameWorkspace) { event.stopImmediatePropagation(); return; }
+    if (dialog.open && !history.state?.[marker]) finishDismissal(false);
+    render();
+  }, true);
+  trigger.addEventListener("click", () => openProgress());
+  find(".journey-close").addEventListener("click", () => dismiss());
+  dialog.addEventListener("cancel", event => { event.preventDefault(); dismiss(); });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    trigger.setAttribute("aria-expanded","false");
+    if (progressEntry && !dismissing) dismiss();
   });
-  find(".journey-close").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => trigger.setAttribute("aria-expanded","false"));
   dialog.addEventListener("click", event => {
     if (event.target !== dialog) return;
     const rect = dialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
   });
   window.addEventListener("ns-learning-progress", event => {
     const previous = snapshot;
@@ -249,12 +347,16 @@
   });
   window.addEventListener("focus", refresh);
   window.addEventListener("ns-lesson-rendered", render);
-  window.addEventListener("hashchange", render);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   window.NovelJourney = {
     open() { trigger.click(); },
     refreshContext:render,
-    setReviewStatus(value) { scheduled = value; render(); }
+    replaceAddressIfOpen,
+    setReviewStatus(value) {
+      queues = standalone ? {[standalone]:value} : value;
+      render();
+    }
   };
   render();
+  if (history.state?.[marker]) openProgress(true);
 })();

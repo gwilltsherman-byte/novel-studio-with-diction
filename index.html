@@ -8,9 +8,9 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1a15">
   <title>Novel Studio · Fiction and vocabulary</title>
   <link rel="stylesheet" href="theme.css?v=1">
-  <link rel="stylesheet" href="journey.css?v=3">
+  <link rel="stylesheet" href="journey.css?v=4">
   <script src="learning.js?v=1"></script>
-  <script defer src="journey.js?v=3"></script>
+  <script defer src="journey.js?v=4"></script>
   <style>
     /* 17 px body text that follows the reader's text size; Dynamic Type on iPhone and iPad. */
     html { font-size:106.25%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
@@ -34,6 +34,13 @@
     .cs-bar :focus-visible { outline:2px solid var(--ns-chrome-focus); outline-offset:-3px; }
     @media (hover:hover) { .cs-tabs button:hover, .cs-bar #journey-button:hover { background:var(--ns-chrome-hover); opacity:1; } }
     #combined-studio>[role=tabpanel] { flex:1 1 0; min-height:0; min-width:0; }
+    #diction-pane { display:flex; flex-direction:column; }
+    #diction-pane iframe { flex:1 1 0; min-height:0; }
+    .passage-return { display:flex; align-items:center; gap:.7rem; padding:0 max(1rem,env(safe-area-inset-left)); border-bottom:1px solid var(--ns-line); background:var(--ns-surface); }
+    .passage-return button { display:inline-flex; flex:none; align-items:center; gap:.35rem; min-height:44px; padding:.25rem 0; border:0; background:transparent; color:var(--ns-accent); font:600 .88rem/1.3 var(--ns-sans); cursor:pointer; }
+    .passage-return button:focus-visible { outline:2px solid var(--ns-focus); outline-offset:2px; }
+    .passage-return svg { width:1rem; height:1rem; }
+    .passage-return span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ns-muted); font:.87rem/1.35 var(--ns-serif); }
     iframe { display:block; border:0; width:100%; height:100%; background:var(--ns-paper); }
     .ns-modal-open .cs-bar::after { content:""; position:absolute; inset:0; background:var(--ns-backdrop); }
     @media (max-width:790px) {
@@ -61,7 +68,12 @@
       <button id="journey-button" type="button" aria-haspopup="dialog" aria-controls="learning-journey"><svg class="cs-tab-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 3v17h16M8 15v-3m5 3V8m5 7V5"/></svg><span>Progress</span></button>
     </header>
     <section role="tabpanel" id="lessons-pane" aria-labelledby="lessons-tab"></section>
-    <section role="tabpanel" id="diction-pane" aria-labelledby="diction-tab" hidden></section>
+    <section role="tabpanel" id="diction-pane" aria-labelledby="diction-tab" hidden>
+      <div class="passage-return" id="passage-return" hidden>
+        <button type="button" id="back-to-passage"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 3.5-4.5 4.5 4.5 4.5"/></svg>Back to passage</button>
+        <span id="passage-origin"></span>
+      </div>
+    </section>
   </main>
   <noscript>Enable JavaScript to study the fiction and vocabulary courses.</noscript>
   <script>
@@ -102,12 +114,15 @@
     let wordRoute = stored(wordKey);
     if (!validWordRoute(wordRoute)) wordRoute = "#home";
     let currentLesson, requested, queuedAction;
+    let passage = null, focusEntry = false;
     const lastByTrack = {};
     const queues = {lessons:null, diction:null};
     const waiting = [];
 
     function address(hash, replace = false) {
-      if (location.hash !== hash) history[replace ? "replaceState" : "pushState"](null, "", hash);
+      if (location.hash === hash) return;
+      if (replace && window.NovelJourney?.replaceAddressIfOpen?.(hash)) return;
+      history[replace ? "replaceState" : "pushState"](null, "", hash);
     }
     function activate(name) {
       if (active === "lessons" && name !== active && readerReady) {
@@ -116,6 +131,7 @@
       }
       if (active === "diction" && name !== "diction") dictionary?.onHidden?.();
       active = name;
+      $("passage-return").hidden = name !== "diction" || !passage;
       remember(workspaceKey,name);
       document.title = name === "diction" ? "Word tools · Novel Studio" : "Lessons · Novel Studio";
       for (const [key, tab] of Object.entries(tabs)) {
@@ -135,7 +151,19 @@
       lessonFrame.contentWindow.postMessage({type:"ns-open-lesson", ...requested, action:queuedAction}, location.origin);
       queuedAction = undefined;
     }
-    function showLessons(track, lesson, action) {
+    function showLessons(track, lesson, action, focusPassage = true) {
+      if (passage) {
+        const returning = passage.track === track && passage.lesson === lesson && !action;
+        passage = null;
+        focusEntry = false;
+        if (returning) {
+          activate("lessons");
+          if (currentLesson?.title) document.title = currentLesson.title + " · Novel Studio";
+          if (focusPassage) lessonFrame.focus({preventScroll:true});
+          lessonFrame.contentWindow.postMessage({type:"ns-return-to-passage", focus:focusPassage}, location.origin);
+          return;
+        }
+      }
       requested = {track, lesson};
       queuedAction = action;
       activate("lessons");
@@ -146,7 +174,7 @@
       lessonFrame = document.createElement("iframe");
       lessonFrame.title = "Fiction and vocabulary lessons";
       lessonFrame.addEventListener("load", () => { readerReady = true; setModal(false); sendLesson(); });
-      lessonFrame.src = "lessons/index.html?v=5#" + track + (lesson ? "/" + lesson : "");
+      lessonFrame.src = "lessons/index.html?v=6#" + track + (lesson ? "/" + lesson : "");
       panels.lessons.append(lessonFrame);
     }
     function updateReview(kind, info) {
@@ -154,20 +182,24 @@
       queues[kind] = {due:info.due, nextDue:Number.isFinite(info.nextDue) ? info.nextDue : null, resumable:info.resumable === true};
       const seen = Object.values(queues).filter(Boolean);
       const times = seen.map(q => q.nextDue).filter(Number.isFinite);
-      window.NovelJourney?.setReviewStatus({due:seen.reduce((acc,q) => acc+q.due,0),nextDue:times.length ? Math.min(...times) : null,lessons:queues.lessons});
+      window.NovelJourney?.setReviewStatus({due:seen.reduce((acc,q) => acc+q.due,0),nextDue:times.length ? Math.min(...times) : null,...queues});
     }
     function syncDictionary() {
       if (!dictionary || active !== "diction") return;
       dictionary.onVisible?.();
       const resolved = dictionary.openRoute?.(wordRoute);
       if (validWordRoute(resolved) && resolved !== wordRoute) wordRouteChanged(resolved,true);
+      if (focusEntry) {
+        focusEntry = false;
+        dictionary.focusEntry?.();
+      }
       if (dictionary.reviewStatus) updateReview("diction",dictionary.reviewStatus());
     }
     function loadDiction() {
       if (dictionFrame) return;
       dictionFrame = document.createElement("iframe");
       dictionFrame.title = "Word tools";
-      dictionFrame.src = "diction/index.html?v=5";
+      dictionFrame.src = "diction/index.html?v=6";
       panels.diction.append(dictionFrame);
     }
     // Word tools can answer a lesson's lookup without taking over the screen.
@@ -184,6 +216,10 @@
     }
     function wordRouteChanged(route, replace = false) {
       if (active !== "diction" || !validWordRoute(route)) return;
+      if (passage && route !== passage.route) {
+        passage.direct = false;
+        focusEntry = false;
+      }
       wordRoute = route;
       remember(wordKey,route);
       address(wordHash(route), replace);
@@ -234,7 +270,7 @@
       } else {
         const {track, lesson} = recentLesson();
         address("#lessons/" + track + (lesson ? "/" + lesson : ""));
-        showLessons(track,lesson);
+        showLessons(track,lesson,undefined,false);
       }
     }
 
@@ -246,8 +282,14 @@
       if (msg?.type === "ns-modal") { setModal(msg.open === true); return; }
       if (msg?.type === "ns-lesson-workspace" && msg.workspace === "diction") {
         const word = typeof msg.word === "string" ? msg.word.trim().slice(0,120) : "";
-        showDiction(word ? "#dictionary?" + new URLSearchParams({word,query:word}) : wordRoute);
-        tabs.diction.focus({preventScroll:true});
+        const route = word ? "#dictionary?" + new URLSearchParams({word,query:word}) : wordRoute;
+        if (word && currentLesson) {
+          passage = {...currentLesson, hash:location.hash, route, direct:true};
+          $("passage-origin").textContent = currentLesson.title;
+          $("back-to-passage").disabled = false;
+          focusEntry = true;
+        }
+        showDiction(route);
         return;
       }
       if (msg?.type !== "ns-lesson-change" || !isTrack(msg.track) || !isLesson(msg.track,msg.lesson)) return;
@@ -261,20 +303,26 @@
       requested = !readerReady ? currentLesson : null;
       address("#lessons/" + msg.track + "/" + msg.lesson,resolving);
     });
+    $("back-to-passage").addEventListener("click", () => {
+      if (!passage) return;
+      // A single lookup retraces its history entry. After browsing other words,
+      // this control is a shortcut to the passage, independent of the number of pages opened.
+      if (passage.direct) {
+        $("back-to-passage").disabled = true;
+        history.back();
+        return;
+      }
+      address(passage.hash);
+      showLessons(passage.track,passage.lesson);
+    });
     window.addEventListener("hashchange",followLocation);
     window.addEventListener("ns-journey-action", event => {
       const {action,track} = event.detail || {};
-      if (!isTrack(track) || !["apply","practice","review","lesson-review"].includes(action)) return;
-      if (action === "review" && !queues.lessons?.due && queues.diction) {
-        const words = queues.diction;
-        if (words.due || (words.nextDue && words.nextDue < (queues.lessons?.nextDue ?? Infinity))) {
-          showDiction("#review");
-          return;
-        }
-      }
-      const id = lastByTrack[track];
-      address("#lessons/" + track + (id ? "/" + id : ""));
-      showLessons(track,id,action === "lesson-review" ? "review" : action);
+      if (!isTrack(track) || !["apply","practice","word-review","lesson-review"].includes(action)) return;
+      if (action === "word-review") { showDiction("#review"); return; }
+      const destination = action === "lesson-review" ? recentLesson() : {track,lesson:lastByTrack[track]};
+      address("#lessons/" + destination.track + (destination.lesson ? "/" + destination.lesson : ""));
+      showLessons(destination.track,destination.lesson,action === "lesson-review" ? "review" : action);
     });
     for (const [name,tab] of Object.entries(tabs)) {
       tab.addEventListener("click", () => select(name));
@@ -299,6 +347,7 @@
         syncDictionary();
       },
       updateDictionReview(info) { updateReview("diction",info); },
+      refreshWordReview() { if (dictionary?.reviewStatus) updateReview("diction",dictionary.reviewStatus()); },
       // A lesson keeps its passage in view and asks Word tools for definitions.
       lookup(term) {
         return withDictionary().then(words => {
@@ -310,13 +359,14 @@
         return withDictionary().then(words => words.saveSense(word, sense, personal === true));
       }
     };
-    $("journey-button").addEventListener("click", () => {
+    window.addEventListener("ns-progress-open", () => {
       if (!lessonFrame) {
         const {track, lesson} = recentLesson();
         loadLessons(track,lesson);
       }
       if (dictionary?.reviewStatus) updateReview("diction",dictionary.reviewStatus());
-      else if (stored("ns.diction.used")) loadDiction();
+      else if (stored("ns.diction.used") || stored("diction.studio.v1")) loadDiction();
+      else updateReview("diction",{due:0});
     });
     followLocation();
   })();

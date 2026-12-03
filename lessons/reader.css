@@ -46,6 +46,13 @@ button { cursor: pointer; }
 .track-switch button { min-height: 44px; background: transparent; border: 0; border-radius: .5rem; color: var(--ink); font: 600 .9rem/1.2 var(--sans); }
 .track-switch button[aria-pressed="true"] { background: var(--ns-thumb); box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
 .progress { color: var(--muted); font-size: .85rem; line-height: 1.45; margin: .7rem 0 0; font-variant-numeric: tabular-nums; }
+.lesson-search { display:block; width:100%; min-height:44px; margin-top:.7rem; padding:.45rem .65rem; border:1px solid var(--line-strong); border-radius:.45rem; background:var(--surface); color:var(--ink); font:inherit; font-size:.88rem; }
+.lesson-search::placeholder { color:var(--muted); opacity:1; }
+@media (min-height:30rem) {
+  #course-sheet .sheet-body { display:flex; flex-direction:column; }
+  #course-sheet .track-switch, #course-sheet .lesson-search, #course-sheet .sheet-note { flex:none; }
+  #course-sheet .sheet-list { overflow-y:auto; min-height:4rem; }
+}
 .lesson-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 clamp(.6rem, 1.4vw, 1.35rem) 1.5rem; }
 .group-title { color: var(--muted); font: 650 .8rem/1.45 var(--sans); letter-spacing: .02em; margin: 1.1rem .55rem .38rem; }
 .lesson-list ul { list-style: none; margin: 0; padding: 0; }
@@ -64,6 +71,8 @@ h1 { font: 500 clamp(2.1rem, 1.5rem + 2.4vw, 3.3rem)/1.08 var(--serif); letter-s
 h1:focus:not(:focus-visible) { outline: none; }
 
 .lesson-footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.lesson-footer h2 { margin:0 0 .75rem; font:500 1.45rem/1.25 var(--serif); color:var(--ink); }
+.lesson-footer #end-practice { margin-inline-start:.65rem; }
 .complete, .secondary { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; border: 1px solid var(--line-strong); color: var(--green); background: transparent; padding: .42rem .8rem; border-radius: .55rem; font-weight: 600; }
 @media (hover: hover) { .complete:hover, .secondary:hover { background: var(--fill); } }
 .check { height: .95rem; width: .95rem; border: 1px solid var(--line-strong); border-radius: .2rem; display: grid; place-items: center; }
@@ -94,6 +103,7 @@ h1:focus:not(:focus-visible) { outline: none; }
 #storage-status { font-size: .9rem; }
 
 @media (max-width: 790px) {
+  .lesson-search { font-size:max(16px, 1rem); }
   .reader-layout { display: block; }
   /* One course selector in the app bar replaces the library, so the lesson leads. */
   .library { display: none; }

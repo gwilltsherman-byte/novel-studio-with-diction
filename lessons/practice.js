@@ -72,7 +72,7 @@
     return Boolean(state && Array.isArray(state.queue) && state.queue[state.position]);
   }
 
-  function mount({root, track, lesson, mode, card: sectionCard, banks, onExit, onSource, onComplete, onProgress}) {
+  function mount({root, track, lesson, mode, card: sectionCard, banks, onExit, onSource, onComplete, onProgress, onActivity}) {
     mounts.get(root)?.destroy();
     const scheduler = window.StudySchedule;
     const sectionCheck = mode === "section";
@@ -150,7 +150,7 @@
         const effortful = grades.filter(entry => entry.first === "hard").length;
         panel.append(node("p", grades.length + (grades.length === 1 ? " prompt practiced" : " prompts practiced") + ".", "practice-counter"));
         const list = node("ul", null, "practice-result");
-        const results = [[independent, "recalled independently"], [effortful, "partly recalled"], [missed.length, "to revisit"]];
+        const results = [[independent, "answered independently"], [effortful, "partly answered"], [missed.length, "to revisit"]];
         for (const [count, label] of results) {
           if (count) list.append(node("li", count + " " + label));
         }
@@ -180,6 +180,10 @@
           state = freshSession();
           render();
         }));
+      } else if (onActivity && mode === "review" && stats.seen < stats.total) {
+        actions.append(button("Practice this lesson", "practice-primary", () => onActivity("practice")));
+      } else if (onActivity && mode !== "review" && stats.globalDue > 0) {
+        actions.append(button("Review due questions", "practice-primary", () => onActivity("review")));
       }
       actions.append(button("Back to lesson", actions.children.length ? "practice-secondary" : "practice-primary", exit));
       panel.append(actions);
@@ -230,8 +234,10 @@
     }
 
     function renderQuestion(card, section) {
+      const writing = card.kind === "apply";
+      const revealLabel = writing ? "Show an example" : "Show answer";
       const form = node("form");
-      const label = node("label", card.kind === "apply" ? "Your draft" : "Your answer");
+      const label = node("label", writing ? "Your draft" : "Your answer");
       const field = node("textarea", null, "practice-response");
       field.id = "practice-response";
       label.htmlFor = field.id;
@@ -251,7 +257,7 @@
       form.addEventListener("submit", event => {
         event.preventDefault();
         if (!field.value.trim()) {
-          field.setCustomValidity("Write an answer or choose “I don’t know yet.”");
+          field.setCustomValidity("Write a response or choose “" + revealLabel + "”.");
           field.reportValidity();
           return;
         }
@@ -265,9 +271,9 @@
         }
       });
       const controls = node("div", null, "practice-actions");
-      const check = node("button", "Check my answer", "practice-primary");
+      const check = node("button", writing ? "Compare with example" : card.accepted?.length ? "Check answer" : "Compare with model answer", "practice-primary");
       check.type = "submit";
-      controls.append(check, button("I don’t know yet", "practice-secondary", () => showAnswer(true)));
+      controls.append(check, button(revealLabel, "practice-secondary", () => showAnswer(true)));
       form.append(label, field, controls);
       section.append(form);
     }
@@ -303,19 +309,26 @@
         })));
       }
       const actions = node("div", null, "practice-actions practice-ratings");
+      const last = state.position + 1 === state.queue.length;
       if (state.passed) {
         if (!sectionCheck || !card.untracked) {
           panel.append(node("p", ref.retry || state.position + 1 === state.queue.length
             ? "This question will come back in a later review."
             : "You’ll try this question again after another prompt."));
         }
-        actions.append(button("Continue", "practice-primary", () => record("again")));
+        actions.append(button(sectionCheck ? "Finish section check" : last ? "See results" : "Next question", "practice-primary", () => record("again")));
       } else {
-        panel.append(node("p", "Before you checked, how much could you produce on your own?"));
+        const nextStep = sectionCheck ? "finish this check" : last ? "see your results" : "go to the next question";
+        const instruction = node("p", "Rate what you did on your own to " + nextStep + ".");
+        instruction.id = "practice-rating-prompt";
+        panel.append(instruction);
+        actions.setAttribute("role", "group");
+        actions.setAttribute("aria-labelledby", instruction.id);
+        const writing = card.kind === "apply";
         actions.append(
-          button("Missed it", "practice-secondary", () => record("again")),
-          button("Got part of it", "practice-secondary", () => record("hard")),
-          button(accepted.length && !matches ? "My wording means the same" : "Got it", "practice-primary", () => record("good"))
+          button(writing ? "Needs another try" : "I missed it", "practice-secondary", () => record("again")),
+          button(writing ? "Partly met the goal" : "I recalled part of it", "practice-secondary", () => record("hard")),
+          button(writing ? "Met the goal" : accepted.length && !matches ? "My wording means the same" : "I recalled it", "practice-primary", () => record("good"))
         );
       }
       panel.append(actions);
