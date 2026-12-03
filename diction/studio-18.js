@@ -66,10 +66,49 @@
     return found;
   };
   D.savedDictionarySense = savedSense;
+  // Words selected from prose arrive inflected: "slides", "reached", "glinting".
+  function baseForms(word) {
+    const forms = [];
+    const add = form => { if (form.length > 1 && form !== word && !forms.includes(form)) forms.push(form); };
+    const stem = (ending, ...replacements) => {
+      if (!word.endsWith(ending) || word.length <= ending.length + 1) return;
+      const root = word.slice(0, -ending.length);
+      for (const extra of replacements) add(root + extra);
+      if (/([b-df-hj-np-tv-z])\1$/.test(root)) add(root.slice(0, -1));
+    };
+    stem('’s', ''); stem("'s", '');
+    stem('ies', 'y'); stem('es', '', 'e'); stem('s', '');
+    stem('ied', 'y'); stem('ed', '', 'e');
+    stem('ing', '', 'e');
+    stem('ier', 'y'); stem('iest', 'y'); stem('er', '', 'e'); stem('est', '', 'e');
+    stem('ily', 'y'); stem('ly', '');
+    return forms;
+  }
+  D.defineWord = request => {
+    const query = String(request || '').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').slice(0, 180);
+    let found = D.lookupTerm(query);
+    const exact = found;
+    if (!found.senses.length && !/\s/.test(query)) {
+      for (const form of baseForms(query.toLowerCase())) {
+        const match = D.lookupTerm(form);
+        if (match.senses.length) { found = {...match, from: query}; break; }
+      }
+    }
+    if (!found.suggestions.length) found = {...found, suggestions: exact.suggestions};
+    return {
+      query, word: found.word, from: found.from || '', suggestions: found.suggestions.slice(0, 5),
+      senses: found.senses.map(sense => ({
+        definition: sense.definition, pos: sense.pos || '', source: sense.source || '',
+        saved: Boolean(D.savedDictionarySense?.(found.word, sense))
+      }))
+    };
+  };
+
   D.initQuickLookup = mount => {
     if(mount?.nodeType===9)mount=mount.body;
     const trigger=mount?.querySelector('#quick-lookup-open');
     if(!trigger || mount.querySelector('#ql-dialog'))return;
+    const entryForm=mount.querySelector('#word-search'), entryField=mount.querySelector('#word-query');
     const shortcut=trigger.querySelector('#lookup-shortcut');
     if(shortcut)shortcut.textContent=/mac|iphone|ipad/i.test(window.navigator?.userAgentData?.platform||window.navigator?.platform||'')?'⌘K':'Ctrl K';
     const dialog=document.createElement('dialog'), scrim=document.createElement('div');
@@ -77,7 +116,7 @@
     dialog.setAttribute('aria-labelledby','ql-title');dialog.setAttribute('role','dialog');
     dialog.setAttribute('aria-modal','true');trigger.setAttribute('aria-controls',dialog.id);
     scrim.className='ql-scrim';scrim.hidden=true;scrim.setAttribute('aria-hidden','true');
-    dialog.innerHTML='<div class="ql-top"><h2 id="ql-title">Quick lookup</h2><button class="back" id="ql-close" type="button" aria-label="Close lookup">Close</button></div>'+
+    dialog.innerHTML='<div class="ql-top"><h2 id="ql-title">Look up a word</h2><button class="back" id="ql-close" type="button" aria-label="Close lookup">Close</button></div>'+
       '<form id="ql-form" role="search"><label for="ql-query">Word or phrase</label><input id="ql-query" type="search" autocomplete="off" spellcheck="false" maxlength="180" placeholder="e.g. temper"></form>'+
       '<div id="ql-results"></div><p id="ql-status" class="ql-status" aria-live="polite" aria-atomic="true"></p>'+
       '<a href="#dictionary" class="ql-library" id="ql-library">Browse the dictionary</a>';
@@ -105,27 +144,29 @@
       library.href=query?'#dictionary?'+new URLSearchParams({query}):'#dictionary';
       library.textContent=query?'Search the full dictionary':'Browse the dictionary';
       if(!fold(query) || !D.dictionaryData){results.innerHTML='';status.textContent='';return;}
-      ({word,senses,suggestions}=D.lookupTerm(input.value));
+      const found=D.defineWord(query);
+      ({word,senses,suggestions}=found);
       if(word){library.href='#dictionary?'+new URLSearchParams({word,query});library.textContent='Open full entry';}
       const esc=D.esc;
-      results.innerHTML=(word?'<h3>'+esc(word)+'</h3>':'')+
+      results.innerHTML=(word?'<h3>'+esc(word)+'</h3>':'')+(found.from?'<p class="dict-meta">From “'+esc(found.from)+'”</p>':'')+
         (senses.length?'<ol class="ql-senses">'+senses.slice(0,limit).map((s,i)=>{
           const saved=savedSense(word,s);
           return '<li><small>'+esc([s.pos,s.source].filter(Boolean).join(' · '))+'</small><p>'+esc(s.definition)+'</p>'+
-            '<button type="button" class="secondary" data-ql-save="'+i+'"'+(saved?' disabled':'')+'>'+(saved?'Saved to notebook':'Save to notebook')+'</button></li>';
+            (saved?'<a class="ql-library" data-ql-note data-ql-sense="'+i+'" href="#notebook?'+esc(new URLSearchParams({id:saved.id}).toString())+'">Open saved entry</a>':
+              '<button type="button" class="secondary" data-ql-sense="'+i+'" data-ql-save="'+i+'">Save to notebook</button>')+'</li>';
         }).join('')+'</ol>'+(limit<senses.length?'<button type="button" class="back" data-ql-more>More meanings</button>':''):
-          word?'<p>This spelling is indexed. Your editions have no definition for it.</p>':'')+
+          word?'<p>The offline dictionary has this spelling. Open the full entry to look for a definition online.</p>':'')+
         (!senses.length && (word || !suggestions.length)?'<details class="ql-personal"><summary>Save my own meaning</summary><form id="ql-own"><label for="ql-meaning">Meaning of “'+esc(word||input.value.trim())+'”</label><textarea id="ql-meaning" rows="2" maxlength="600" required></textarea><button class="secondary">Save to notebook</button></form></details>':'')+
         (suggestions.length?'<div class="ql-related"><p>'+(word?'Related spellings':'Matching words')+'</p><div>'+suggestions.map(w=>'<button type="button" data-ql-word="'+esc(w)+'">'+esc(w)+'</button>').join('')+'</div></div>':'');
       status.textContent=word?(senses.length+' '+(senses.length===1?'meaning':'meanings')+' for '+word):suggestions.length?suggestions.length+' suggestions':'No matching words.';
     }
-    function open(saved) {
+    function open(saved, query) {
       if(active){(form.hidden?closeButton:input).focus();return;}
       active=true;origin=saved||remember();notesChanged=false;limit=3;
       const recall=['#coach-recall','#lx-attemptform','#pk-skip'].some(s=>D.root.querySelector(s));
       const independent=D.view==='packs' && D.options?.followup && !!D.root.querySelector('[name="passage"]');
       library.hidden=form.hidden=recall||independent;
-      input.value=form.hidden?'':origin.text;
+      input.value=form.hidden?'':query??origin.text;
       if(form.hidden){
         results.innerHTML='';
         status.textContent=recall?'Finish this recall attempt to look up a word.':'Finish this independent writing step to look up a word.';
@@ -159,7 +200,11 @@
     }
     trigger.addEventListener('pointerdown',()=>{pointerOrigin=remember();});
     document.addEventListener('pointerdown',e=>{inside=mount.contains(e.target);});
-    trigger.addEventListener('click',()=>{const saved=pointerOrigin;pointerOrigin=null;open(saved);});
+    entryForm.addEventListener('submit',event=>{
+      event.preventDefault();
+      const saved=pointerOrigin;pointerOrigin=null;
+      open(saved,entryField.hidden?undefined:entryField.value);
+    });
     scrim.addEventListener('click',close);
     closeButton.addEventListener('click',close);
     library.addEventListener('click',close);
@@ -171,13 +216,19 @@
         if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
         return;
       }
+      if(e.target.closest('[data-ql-note]')) {
+        if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey)close();
+        return;
+      }
       const b=e.target.closest('button');if(!b || !results.contains(b))return;
       if(b.hasAttribute('data-ql-word')){input.value=b.dataset.qlWord;limit=3;update();input.focus();return;}
-      if(b.hasAttribute('data-ql-more')){const old=limit;limit+=5;update();results.querySelector('[data-ql-save="'+old+'"]')?.focus();return;}
+      if(b.hasAttribute('data-ql-more')){const old=limit;limit+=5;update();results.querySelector('[data-ql-sense="'+old+'"]')?.focus();return;}
       const s=senses[Number(b.dataset.qlSave)];
       if(s&&!b.disabled){
-        D.saveDictionarySense(word,s);notesChanged=true;b.disabled=true;b.textContent='Saved to notebook';
-        status.textContent='Saved '+word+' to your notebook.';input.focus();
+        const index=b.dataset.qlSave;
+        D.saveDictionarySense(word,s);notesChanged=true;update();
+        status.textContent='Saved '+word+' to your notebook.';
+        results.querySelector('[data-ql-sense="'+index+'"]')?.focus();
       }
     });
     input.addEventListener('compositionstart',()=>{composing=true;});
@@ -199,7 +250,7 @@
       if(e.isComposing||composing||e.keyCode===229)return;
       const inApp=mount.contains(e.target)||mount.contains(document.activeElement)||(inside&&e.target===document.body);
       if(!inApp)return;
-      if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();open();return;}
+      if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();open(undefined,document.activeElement===entryField?entryField.value:undefined);return;}
       if(!active)return;
       if(e.key==='Escape'){e.preventDefault();close();return;}
       if(e.key==='Tab'&&!native){
@@ -210,6 +261,7 @@
         }
       }
     });
+    D.openQuickLookup=el=>open({...remember(),el},'');
     D.closeQuickLookup=()=>{if(active)close();};
     D.refreshQuickLookup=()=>{if(active&&!results.querySelector('#ql-meaning')?.value)update();};
   };

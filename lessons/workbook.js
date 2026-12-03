@@ -175,7 +175,7 @@
       const value = read(keys.response).value;
       const started = Boolean(value.trim());
       const checked = Boolean(read(keys.credit).value);
-      action.textContent = started ? "Continue your response" : "Write this exercise";
+      action.textContent = checked && started ? "Open checked draft" : started ? "Continue draft" : "Start draft";
       action.classList.toggle("is-started", started);
       state.replaceChildren();
       state.hidden = !started;
@@ -206,8 +206,11 @@
     const open = readOpen();
     if (!restored && open?.track === ctx.track && open.lessonId === ctx.lessonId) {
       const task = tasks.find(item => item.id === open.task);
-      restored = true;
-      if (task) queueMicrotask(() => openDraft(ctx, task, {restoring: true}));
+      if (task) queueMicrotask(() => {
+        if (restored || !section.isConnected) return;
+        restored = true;
+        openDraft(ctx, task, {restoring: true});
+      });
     }
   }
 
@@ -244,23 +247,23 @@
 
     const back = element("button", "", "draft-back");
     back.type = "button";
-    back.setAttribute("aria-label", "Back to " + lessonTitle);
+    back.setAttribute("aria-label", "Back to lesson, " + lessonTitle);
     back.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m10 3-5 5 5 5"/></svg>';
-    back.append(element("span", lessonTitle));
+    back.append(element("span", "Back to lesson"));
     back.addEventListener("click", () => closeDraft());
     const nav = element("nav", "", "draft-nav");
     nav.setAttribute("aria-label", "Lesson");
     nav.append(back);
 
     const kicker = element("p", "Lesson workbook" + (place ? " · " + place : ""), "draft-kicker");
-    const heading = element("h1", "Your draft");
+    const heading = element("h1", info.title || ctx.unit.title);
     heading.id = "draft-title";
     heading.tabIndex = -1;
 
     const sentinel = element("div", "", "draft-sentinel");
     const prompt = element("div", "", "draft-prompt");
     prompt.id = "draft-prompt";
-    const promptLabel = element("p", info.title || (info.number ? "Assignment " + info.number : ctx.unit.title), "draft-prompt-label");
+    const promptLabel = element("p", info.number ? "Assignment " + info.number : "Assignment", "draft-prompt-label");
     const promptText = element("div", "", "draft-prompt-text");
     for (const line of info.lines) {
       const split = / — /.exec(line);
@@ -276,13 +279,12 @@
     more.setAttribute("aria-expanded", "false");
     prompt.append(promptLabel, promptText, more);
 
+    const fieldLabel = element("label", "Your draft", "draft-field-label");
     const field = element("textarea", "", "draft-text");
     field.id = "draft-text";
-    field.setAttribute("aria-labelledby", "draft-title draft-prompt-label");
+    fieldLabel.htmlFor = field.id;
     field.setAttribute("aria-describedby", "draft-status");
-    field.placeholder = "Begin your draft here.";
     field.rows = 8;
-    promptLabel.id = "draft-prompt-label";
 
     const footer = element("div", "", "draft-footer");
     const status = element("span", "", "draft-status");
@@ -291,7 +293,7 @@
     const count = element("span", "", "draft-count");
     footer.append(status, count);
 
-    const check = element("button", "Check this exercise", "practice-primary draft-check");
+    const check = element("button", "Start self-check", "practice-primary draft-check");
     check.type = "button";
     check.setAttribute("aria-controls", "draft-self-check");
     const checkPanel = element("section", "", "workbook-check");
@@ -302,7 +304,7 @@
     const evidence = element("textarea", "", "workbook-evidence");
     evidence.rows = 3;
     evidenceLabel.append(evidence);
-    const confirm = element("button", "I met this requirement", "practice-primary");
+    const confirm = element("button", "Mark requirement met", "practice-primary");
     const revise = element("button", "Revise my response", "practice-secondary");
     confirm.type = revise.type = "button";
     const checkActions = element("div", "", "practice-actions");
@@ -311,7 +313,7 @@
     checkStatus.setAttribute("role", "status");
     checkPanel.append(element("h2", "Check against the assignment"), criterion, evidenceLabel, checkActions, checkStatus);
 
-    screen.replaceChildren(nav, kicker, heading, sentinel, prompt, field, footer, check, checkPanel);
+    screen.replaceChildren(nav, kicker, heading, sentinel, prompt, fieldLabel, field, footer, check, checkPanel);
     document.body.dataset.screen = "draft";
     screen.hidden = false;
     document.getElementById("look-up").hidden = true;
@@ -330,10 +332,10 @@
       check.disabled = !field.value.trim();
       if (check.disabled) toggleCheck(false);
       const checked = Boolean(read(keys.credit).value);
-      check.textContent = checked ? "Review your self-check" : "Check this exercise";
-      confirm.hidden = checked;
-      confirm.disabled = !field.value.trim() || !evidence.value.trim();
-      checkStatus.textContent = checked ? "You have checked this assignment." : "";
+      check.textContent = checked ? "Review self-check" : "Start self-check";
+      confirm.textContent = checked ? "Return to lesson" : "Mark requirement met";
+      confirm.disabled = !checked && (!field.value.trim() || !evidence.value.trim());
+      checkStatus.textContent = checked ? "Self-check complete." : "";
     }
     function saveCaret() {
       write(keys.caret, JSON.stringify({start: field.selectionStart, end: field.selectionEnd}));
@@ -364,12 +366,12 @@
       if (!saved) checkStatus.textContent = "Your self-check is kept in this open page.";
     });
     confirm.addEventListener("click", () => {
-      if (!field.value.trim() || !evidence.value.trim() || read(keys.credit).value) return;
+      if (read(keys.credit).value) { closeDraft(); return; }
+      if (!field.value.trim() || !evidence.value.trim()) return;
       write(keys.credit, "1");
       window.NovelLearning?.record({type:"attempt", track:ctx.track, key:keys.itemKey, kind:"apply", grade:"good", retry:false});
       updateCheck();
-      checkStatus.tabIndex = -1;
-      checkStatus.focus();
+      confirm.focus();
     });
     revise.addEventListener("click", () => {
       toggleCheck(false);

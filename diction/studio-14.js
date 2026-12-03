@@ -13,7 +13,7 @@
   const listen=(selector,fn,event='click')=>q(selector)?.addEventListener(event,fn);
   const many=(selector,fn)=>D.root.querySelectorAll(selector).forEach(el=>el.addEventListener('click',()=>fn(el.dataset.value)));
   const btn=(id,label,cls='secondary')=>'<button type="button" class="'+cls+'" id="'+id+'">'+e(label)+'</button>';
-  const top=(small,title,desc='')=>'<header class="pagehead"><span class="eyebrow">'+e(small)+'</span><h1>'+e(title)+'</h1>'+(desc?'<p>'+e(desc)+'</p>':'')+'</header>';
+  const top=(small,title,desc='')=>'<header class="pagehead">'+(small?'<span class="eyebrow">'+e(small)+'</span>':'')+'<h1>'+e(title)+'</h1>'+(desc?'<p>'+e(desc)+'</p>':'')+'</header>';
   const field=(k,label,val='',long=false,required=false)=>'<label class="pk-field"><span>'+e(label)+'</span><'+(long?'textarea rows="3"':'input type="text"')+' name="'+k+'" maxlength="'+(long?6000:140)+'"'+(required?' required':'')+(long?'>'+e(val)+'</textarea>':' value="'+e(val)+'">')+'</label>';
   const value=(form,k)=>form.elements.namedItem(k)?.value.trim()||'';
   const when=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
@@ -171,9 +171,8 @@
     }
     const initial=results(startQuery,Number(opts.page));
     const trackOptions=tracks.map(t=>'<option value="'+e(t.id)+'"'+(focus===t.id?' selected':'')+'>'+e(t.title)+'</option>').join('');
-    const totalGenerated=D.packGenerator?.count()||0;
-    const intro=(D.packCatalog?.length||0)+' original craft studies and '+totalGenerated.toLocaleString()+' five-word practice sets across '+tracks.length+' writing focuses.';
-    write(top('Writing curriculum','Vocabulary packs',intro)+
+    const intro=mine?'The packs you’ve saved or created.':'Choose a writing focus to practice a group of related words.';
+    write(top('','Word packs',intro)+
       '<div class="pk-bar"><div class="pk-tabs" role="group" aria-label="Pack shelf"><button id="pk-all" aria-pressed="'+!mine+'">All packs</button><button id="pk-mine" aria-pressed="'+mine+'">My packs</button></div><div class="actions"><a class="secondary" href="#journey">Practice plan</a>'+btn('pk-new','Create a pack')+'</div></div>'+
       '<div class="pk-finder"><label for="pk-search">Find a pack</label><div><input type="search" id="pk-search" aria-controls="pk-results" maxlength="140" placeholder="Word, focus or pack name" value="'+e(startQuery)+'">'+btn('pk-clear','Clear search')+'</div></div>'+
       '<div class="pk-filters">'+(!mine?'<label for="pk-focus">Writing focus</label><select id="pk-focus"><option value="">All focuses</option><option value="craft"'+(focus==='craft'?' selected':'')+'>Original craft studies</option>'+trackOptions+
@@ -198,9 +197,10 @@
     bindPage();
   }
   function nameForm(p,addNote){
-    write(backBtn('Back to packs')+top('Personal collection',p?'Edit pack':'Create a pack')+
+    write(backBtn(p?'Back to pack':addNote?'Back to pack selection':'Back to packs')+top('Personal collection',p?'Edit pack':'Create a pack')+
       '<form class="panel pk-panel">'+field('name','Pack name',p?.title||'',false,true)+field('goal','What writing decision do you want to practice?',p?.goal||'',true)+
-      '<button class="primary" type="submit">'+(p?'Save changes':'Create pack')+'</button></form>');back(p);
+      '<button class="primary" type="submit">'+(p?'Save changes':'Create pack')+'</button></form>');
+    if(addNote)listen('#pk-back',()=>picker(addNote.id));else back(p);
     listen('form',ev=>{ev.preventDefault();const f=ev.currentTarget,name=value(f,'name');if(!name){f.elements.name.focus();return;}
       let created=p;if(p){p.title=name;p.description=p.goal=value(f,'goal');}else created=customPack(name,value(f,'goal'));
       if(addNote)addTo(created,addNote);D.save();go(created);
@@ -214,11 +214,11 @@
   function picker(id){
     const n=D.state.notes.find(item=>item.id===id);
     if(!n){write(backBtn('All packs')+'<p class="notice">This notebook entry is no longer available.</p>');back();return;}
-    write(backBtn('All packs')+top('Personal collection','Add to a pack',n.word+' · '+n.sense)+
+    write(backBtn('Back to saved word')+top('Personal collection','Add to a pack',n.word+' · '+n.sense)+
       '<div class="pk-grid">'+data().custom.map(p=>{
         const already=p.entries.some(w=>w.id===(n.wordId||n.id));
         return '<button class="pk-tile" data-pick data-value="'+e(p.id)+'"><strong>'+e(p.title)+'</strong><span>'+(already?'Already included · open pack':'Add this sense')+'</span></button>';
-      }).join('')+'</div><div class="actions">'+btn('pk-create-note','Create a pack for this word','primary')+'</div>');back();listen('#pk-create-note',()=>nameForm(null,n));many('[data-pick]',id=>{const p=get(id);if(p){addTo(p,n);go(p);}});
+      }).join('')+'</div><div class="actions">'+btn('pk-create-note','Create a pack for this word','primary')+'</div>');listen('#pk-back',()=>D.go('notebook',{id:n.id}));listen('#pk-create-note',()=>nameForm(null,n));many('[data-pick]',id=>{const p=get(id);if(p){addTo(p,n);go(p);}});
   }
   function detail(p){
     const ls=entries(p),queue=plan(p),enrolled=!!data().enrolled[p.id],active=data().active[p.id],custom=isCustom(p);
@@ -228,19 +228,22 @@
     const newAvailable=queue.fresh.length,ready=queue.dueWords.length;
     const draft=data().writingDrafts?.['write-'+p.id];
     const briefLabel=draft?.passage||draft?.rationale?'Resume writing brief':records.length?'Try a new writing brief':'Try the writing brief';
+    const empty=custom&&!ls.length&&!active;
+    const addFirstWord='<section class="panel pk-panel"><h2>Add your first word</h2><p>Choose a dictionary meaning or write your own to start practicing this pack.</p><div class="actions">'+
+      btn('pk-dict','Find a word','primary')+btn('pk-add','Write an entry')+btn('pk-rename','Edit pack','back')+'</div></section>';
     write(backBtn('Back to packs')+top(custom?'Personal pack':p.generated?p.trackTitle:'Writer’s pack',p.title,p.goal||p.description)+
-      '<div class="pk-detail"><section class="panel pk-panel"><h2>Pack practice</h2><p class="pk-meta">'+ls.length+' senses · '+queue.studied+' practiced · '+ready+' due</p>'+
+      (empty?addFirstWord:'<div class="pk-detail"><section class="panel pk-panel"><h2>Pack practice</h2><p class="pk-meta">'+ls.length+' senses · '+queue.studied+' practiced · '+ready+' due</p>'+
       '<p>Review due words first, then learn up to '+data().dailyLimit+' new senses from this pack per day. Each session contains at most '+sessionLimit+' words.</p>'+
       '<div class="actions">'+(active?btn('pk-study','Resume study session','primary'):queue.today.length?btn('pk-study',enrolled?'Study this pack':'Start this pack','primary'):'')+
-      btn('pk-write',briefLabel,active||queue.today.length?'secondary':'primary')+(!enrolled?btn('pk-enroll','Add to my shelf'):'')+'</div>'+
+      btn('pk-write',briefLabel,active||queue.today.length?'secondary':'primary')+(!enrolled?btn('pk-enroll','Save to My packs'):'')+'</div>'+
       (!queue.today.length&&!active?'<p class="pk-meta">'+(ls.length?'You have worked through today’s available words. Return when a review is due or try the writing brief.':'Add your first word using the dictionary or the entry form below.')+'</p>':'')+
       '<details class="pk-setting"><summary>Daily new-word limit</summary><label>New words per pack each day <select id="pk-limit">'+[1,2,3,4,5].map(n=>'<option value="'+n+'"'+(data().dailyLimit===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label></details></section>'+
       '<section class="panel pk-panel"><h2>Inside the pack</h2><p class="pk-meta">'+newAvailable+' new '+(newAvailable===1?'sense':'senses')+' available this session</p>'+
       (custom?'<div class="actions">'+btn('pk-dict','Find a dictionary word')+btn('pk-add','Write an entry')+btn('pk-rename','Edit pack','back')+'</div>':'')+
-      '<details class="pk-contents"><summary>Explore '+ls.length+' word '+(ls.length===1?'sense':'senses')+'</summary>'+ls.map(w=>'<div class="pk-entry"><strong>'+e(w.word)+'</strong><p>'+e(w.sense)+'</p>'+(custom?'<button type="button" data-edit data-value="'+e(w.id)+'">Edit entry</button>':'')+'</div>').join('')+'</details></section></div>'+
-      '<div class="pk-more actions"><a class="secondary" href="#journey">Practice plan</a>'+btn('pk-another','Explore another set')+'</div>'+
+      '<details class="pk-contents"><summary>Explore '+ls.length+' word '+(ls.length===1?'sense':'senses')+'</summary>'+ls.map(w=>'<div class="pk-entry"><strong>'+e(w.word)+'</strong><p>'+e(w.sense)+'</p>'+(custom?'<button type="button" data-edit data-value="'+e(w.id)+'">Edit entry</button>':'')+'</div>').join('')+'</details></section></div>')+
+      '<div class="pk-more actions">'+(empty?btn('pk-write',briefLabel):'')+'<a class="secondary" href="#journey">Practice plan</a>'+btn('pk-another','Explore another set')+'</div>'+
       (records.length?'<section class="pk-journal"><h2>Writing from this pack</h2>'+records.map(j=>'<details><summary>'+e(when(j.date))+' · '+(j.completed?'Follow-up completed':Date.parse(j.due)<=Date.now()?'Follow-up due':'Follow-up '+e(when(j.due)))+'</summary><p class="pk-k">Original brief</p><p>'+e(j.prompt)+'</p><blockquote>'+e(j.passage)+'</blockquote><p>'+e(j.rationale)+'</p>'+(j.completed?'<p class="pk-k">Independent follow-up</p><p>'+e(j.followupPrompt)+'</p><blockquote>'+e(j.followupPassage)+'</blockquote><p>'+e(j.followupReason)+'</p>':Date.parse(j.due)<=Date.now()?'<button class="secondary" data-follow data-value="'+e(j.id)+'">Open fresh brief</button>':'')+'</details>').join('')+'</section>':'')+comparisons);
-    listen('#pk-back',()=>go(null,lastBrowse));listen('#pk-study',()=>begin(p));listen('#pk-write',()=>go(p,{challenge:'1'}));listen('#pk-enroll',()=>{enroll(p);D.save();detail(p);});
+    listen('#pk-back',()=>go(null,lastBrowse));listen('#pk-study',()=>begin(p));listen('#pk-write',()=>go(p,{challenge:'1'}));listen('#pk-enroll',()=>{enroll(p);D.save();detail(p);q('#pk-study')?.focus();});
     listen('#pk-another',()=>anotherSet(p));
     listen('#pk-limit',ev=>{data().dailyLimit=Number(ev.currentTarget.value);D.save();detail(p);},'change');listen('#pk-dict',()=>D.go('dictionary',{pack:p.id}));listen('#pk-add',()=>entryForm(p));listen('#pk-rename',()=>nameForm(p));
     many('[data-edit]',id=>entryForm(p,ls.find(w=>w.id===id)));many('[data-follow]',id=>go(p,{followup:id}));
@@ -289,19 +292,19 @@
     }else if(a.stage==='recall'){
       content='<span class="eyebrow">Recall from meaning</span><h2>'+e(w.prompt||w.sense)+'</h2><form>'+field('attempt','Your word or phrase',a.attempt)+
         (a.hinted?'<p class="notice">'+e(w.hint||'The word begins with '+w.word.slice(0,1)+'.')+'</p>':'')+
-        '<div class="actions"><button class="primary">Compare</button>'+(!a.hinted?btn('pk-hint','Show hint'):'')+btn('pk-skip','Can’t recall','back')+'</div></form>';
+        '<div class="actions"><button class="primary">Check my answer</button>'+(!a.hinted?btn('pk-hint','Show hint'):'')+btn('pk-skip','Can’t recall','back')+'</div></form>';
     }else if(a.stage==='rate'){
       content='<span class="eyebrow">Compare your recall</span><h2>'+e(w.word)+'</h2><p>'+e(w.sense)+'</p>'+example+'<p class="pk-meta">Your answer · '+e(a.attempt||'Skipped')+'</p>'+
         '<p>A different word may fit. How readily did this particular word come to mind?</p><div class="actions">'+(!a.hinted&&!a.skip&&a.attempt.trim()?btn('pk-good','Recalled it','primary'):'')+btn('pk-partial','Partly recalled')+btn('pk-miss','Need another try')+'</div>';
     }else if(a.stage==='compare'){
-      content='<span class="eyebrow">Practice a distinction</span><h2>'+e(w.word)+(w.neighbor?' or '+e(w.neighbor)+'?':' in context')+'</h2><form>'+
+      content='<span class="eyebrow">Practice a distinction</span><h2>'+e(w.word)+(w.neighbor?' or '+e(w.neighbor)+'?':' in context')+'</h2><p>'+e(w.sense)+'</p><form>'+
         field('reason',w.neighbor?'Which would you choose in a sentence of your own, and why?':'Write a sentence using this sense. What would a simpler alternative change?',a.reason,true,true)+
         '<button class="primary">Compare usage</button></form>';
     }else{
-      content='<span class="eyebrow">Compare usage</span><h2>'+e(w.word)+'</h2><p>'+e(w.sense)+'</p><blockquote>'+e(a.reason)+'</blockquote>'+
+      content='<span class="eyebrow">Compare usage</span><h2>'+e(w.word)+'</h2><p>'+e(w.sense)+'</p><blockquote>'+e(a.reason)+'</blockquote>'+btn('pk-edit-sentence','Edit my response','back')+
         '<p>'+e(w.contrast||'Read your sentence aloud. Does the word fit its context, and would the simpler choice change the reader’s impression?')+'</p>'+example+
         '<fieldset class="coach-rating"><legend>Does your example fit the sense you studied?</legend><div class="actions">'+
-        btn('pk-fits','Fits this sense','primary')+btn('pk-revise','Needs another try')+'</div></fieldset>';
+        btn('pk-fits','Fits this sense','primary')+btn('pk-revise','Needs more practice')+'</div></fieldset>';
     }
     write(backBtn('Save and return to pack')+top(p.title,scope)+'<article class="panel pk-panel pk-study">'+content+'</article>');back(p);
     if(intro){listen('#pk-next',()=>{const id=a.fresh[a.intro],today=localDay(Date.now());
@@ -319,12 +322,30 @@
       }));
     }else if(a.stage==='compare'){
       listen('[name="reason"]',ev=>{a.reason=ev.target.value;D.save();},'input');
-      listen('form',ev=>{ev.preventDefault();a.reason=value(ev.currentTarget,'reason');if(!a.reason)return;data().usage ||= [];data().usage.push({date:new Date().toISOString(),packId:p.id,id:w.id,word:w.word,response:a.reason});save('feedback');},'submit');
+      listen('form',ev=>{
+        ev.preventDefault();a.reason=value(ev.currentTarget,'reason');if(!a.reason)return;
+        const usage=data().usage ||= [];
+        const row=usage[a.usageIndex];
+        if(row && row.packId===p.id && row.id===w.id)row.response=a.reason;
+        else a.usageIndex=usage.push({date:new Date().toISOString(),packId:p.id,id:w.id,word:w.word,response:a.reason})-1;
+        save('feedback');
+      },'submit');
     }else{
+      listen('#pk-edit-sentence',()=>{
+        if(!Number.isInteger(a.usageIndex)){
+          // Feedback saved by earlier versions already has an entry in the pack journal.
+          const usage=data().usage||[];
+          for(let i=usage.length-1;i>=0;i--){
+            const row=usage[i];
+            if(row.packId===p.id && row.id===w.id && row.response===a.reason){a.usageIndex=i;break;}
+          }
+        }
+        save('compare');q('[name="reason"]').focus();
+      });
       function rateUsage(grade){
         if(a.stage!=='feedback')return;
         D.learningAttempt(w.id+'/usage',w.neighbor?'compare':'apply',grade);
-        a.index++;a.attempt='';a.reason='';a.skip=false;a.hinted=false;save('recall');
+        a.index++;delete a.usageIndex;a.attempt='';a.reason='';a.skip=false;a.hinted=false;save('recall');
       }
       listen('#pk-fits',()=>rateUsage('good'));
       listen('#pk-revise',()=>rateUsage('again'));

@@ -22,6 +22,10 @@
   padding: .5rem .75rem;
   font-size: .91rem;
 }
+#word-search { display:flex; align-items:center; gap:.35rem; min-width:0; margin:0; }
+#word-query { flex:1; min-width:0; width:clamp(10rem,22vw,18rem); min-height:44px; padding:.4rem .65rem; }
+#word-query[hidden] { display:none; }
+#word-query:not([hidden]) + #quick-lookup-open kbd { display:none; }
 #quick-lookup-open {
   min-height: 44px;
   padding: .4rem .8rem;
@@ -73,6 +77,8 @@
 @media (max-width: 38rem) {
   .mast .mast-inner { width: calc(100% - 1.5rem); gap: .25rem; flex-wrap: wrap; }
   .mast #nav { gap: 0; }
+  #word-search:has(#word-query:not([hidden])) { width:100%; padding-bottom:.5rem; }
+  #word-search:has(#word-query:not([hidden])) input { width:100%; }
   .mast #nav a { padding-inline: .5rem; }
   .mast #nav svg { display: none; }
   #quick-lookup-open { padding-inline: .65rem; }

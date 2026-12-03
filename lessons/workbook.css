@@ -38,9 +38,9 @@ body[data-screen=draft] :is(#article, .app-bar, #notice, #retry) { display: none
 .draft-prompt.is-stuck:not(.is-expanded) .draft-prompt-text { max-height: 4.35em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .draft-prompt.is-stuck:not(.is-expanded) .draft-prompt-text:not(:has(+ .draft-prompt-more:not([hidden]))) { -webkit-mask-image: none; mask-image: none; }
 .draft-prompt-more { min-height: 44px; margin: .1rem 0 -.6rem; padding: .25rem 0; border: 0; background: none; color: var(--green); font: 600 .86rem/1.3 var(--sans); text-decoration: underline; text-underline-offset: .2em; }
-.draft-text { display: block; width: 100%; min-height: 14rem; margin: 0; padding: .1rem 0 1.25rem; border: 0; border-radius: 0; resize: none; overflow: hidden; background: transparent; color: var(--text); caret-color: var(--green); font: 400 1.2rem/1.6 var(--serif); }
-.draft-text::placeholder { color: var(--muted); opacity: .8; }
-.draft-text:focus, .draft-text:focus-visible { outline: none; }
+.draft-field-label { display: block; margin: 1rem 0 .4rem; color: var(--ink); font: 600 .95rem/1.4 var(--sans); }
+.draft-text { display: block; width: 100%; min-height: 14rem; margin: 0; padding: .8rem 1rem; border: 1px solid var(--line-strong); border-radius: .5rem; resize: none; overflow: hidden; background: var(--surface); color: var(--text); caret-color: var(--green); font: 400 1.2rem/1.6 var(--serif); }
+.draft-text:focus-visible { outline: 2px solid var(--ns-focus); outline-offset: 2px; }
 .draft-footer { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .65rem 0; border-top: 1px solid var(--line); background: var(--paper); color: var(--muted); font: 500 .86rem/1.4 var(--sans); font-variant-numeric: tabular-nums; transition: border-color .2s; }
 .draft-screen:has(.draft-text:focus) .draft-footer { border-top-color: var(--green); }
 .draft-check { width: 100%; margin-top: .35rem; }

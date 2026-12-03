@@ -11,10 +11,11 @@
   if (!hub?.lookup) return;
 
   const label = $("look-up-label");
+  $("lookup-hint").hidden = false;
   const results = $("lookup-results");
   const status = $("lookup-status");
   const openFull = $("lookup-open");
-  let term = "", saved = null, request = 0, limit = 3, shown = null;
+  let term = "", query = "", saved = null, passage = null, request = 0, limit = 3, shown = null;
   const sheet = window.NovelSheet.setup($("lookup-sheet"), {onClose: restore});
 
   function node(tag, text, className) {
@@ -51,12 +52,16 @@
   button.addEventListener("pointerdown", event => event.preventDefault());
   button.addEventListener("click", () => { if (term) open(term); });
   openFull.addEventListener("click", () => {
-    const word = shown?.word || term;
+    if (!sheet.isOpen || restriction()) return;
+    const word = shown?.word || query;
+    passage = saved;
+    sheet.close();
     window.parent.postMessage({type: "ns-lesson-workspace", workspace: "diction", word}, location.origin);
   });
 
   function open(text) {
     const selection = window.getSelection();
+    passage = null;
     saved = {range: selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null, scroll: window.scrollY};
     shown = null;
     limit = 3;
@@ -75,20 +80,34 @@
     request++;
     const memo = saved;
     saved = null;
-    if (!memo) return;
-    if (Math.abs(window.scrollY - memo.scroll) > 1) window.scrollTo(0, memo.scroll);
-    if (memo.range?.startContainer.isConnected && memo.range.endContainer.isConnected) {
+    if (memo && memo !== passage) restoreSelection(memo,true);
+  }
+  function restoreSelection(memo, focus) {
+    if (memo?.range?.startContainer.isConnected && memo.range.endContainer.isConnected) {
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(memo.range);
       term = selectedTerm() || term;
       button.hidden = !term;
-      if (!button.hidden) button.focus({preventScroll: true});
+      if (focus && !button.hidden) button.focus({preventScroll:true});
+      if (Math.abs(window.scrollY - memo.scroll) > 1) window.scrollTo(0, memo.scroll);
+    } else if (focus) {
+      const heading = document.body.dataset.screen === "draft" ? $("draft-title") : $("lesson-title");
+      heading?.focus({preventScroll:true});
     }
   }
+  window.addEventListener("message", event => {
+    if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "ns-return-to-passage") return;
+    const memo = passage;
+    passage = null;
+    if (saved === memo) saved = null;
+    restoreSelection(memo,event.data.focus === true);
+  });
 
   async function define(text) {
     const ticket = ++request;
+    shown = null;
+    query = text;
     results.replaceChildren(node("p", "Looking up “" + text + "”…", "lookup-message"));
     status.textContent = "";
     try {
@@ -104,13 +123,17 @@
 
   async function save(sense, control) {
     if (control.getAttribute("aria-disabled") === "true") return;
+    const entry = shown;
     control.setAttribute("aria-disabled", "true");
     try {
-      await hub.saveSense(shown.word, sense);
+      const savedSense = await hub.saveSense(entry.word, sense);
+      if (savedSense === false) throw new Error("Save failed");
       sense.saved = true;
+      if (shown !== entry || !sheet.isOpen) return;
       control.textContent = "Saved to notebook";
-      status.textContent = "Saved " + shown.word + " to your notebook.";
+      status.textContent = "Saved " + entry.word + " to your notebook.";
     } catch {
+      if (shown !== entry || !sheet.isOpen) return;
       control.removeAttribute("aria-disabled");
       status.textContent = "This word could not be saved. Try again in Word tools.";
     }

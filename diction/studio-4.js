@@ -121,10 +121,10 @@
       const query=(q("#lx-search")?.value || "").trim().toLowerCase();
       const entries=D.state.notes.filter(n => [n.word,n.sense,n.source,n.sourceName,n.goal].join(" ").toLowerCase().includes(query));
       q("#lx-notes").innerHTML=entries.length ? '<div class="lx-note-list">' + entries.map(n =>
-        '<button type="button" class="lx-note" data-note="' + escape(n.id) + '"><span class="lx-note-text"><span class="lx-card-title">' + escape(n.word) + '</span><span class="lx-card-body">' + escape(n.sense || n.goal || n.source) + '</span></span>' + tag(n.wordId ? "Word study" : "Personal entry") + '</button>').join('') + '</div>' :
+        '<button type="button" class="lx-note" data-note="' + escape(n.id) + '"><span class="lx-note-text"><span class="lx-card-title">' + escape(n.word) + '</span><span class="lx-card-body">' + escape(n.sense || n.goal || n.source) + '</span></span>' + tag(n.personalMeaning ? "My definition" : n.wordId ? "Word study" : n.dictionarySource ? "Dictionary" : "Personal entry") + '</button>').join('') + '</div>' :
         query ? empty("No matching entries","Try part of a word, a source, or a writing goal.") :
-        empty("Your first entry", "Capture a word from your reading, or save a word study and add your own notes.",button("lx-explore","Explore word studies"));
-      on("#lx-explore","click", () => navigate("lexicon"));
+        empty("Your notebook is empty", "Look up a word and choose a meaning to save here.",button("lx-explore","Look up a word"));
+      on("#lx-explore","click", event => D.openQuickLookup(event.currentTarget));
     }
     update();
     on("#lx-new","click", () => navigate("notebook",{new:true}));
@@ -141,7 +141,7 @@
       (note.sourceName ? '<p class="lx-caption">' + escape(note.sourceName) + '</p>' : '') +
       '<h3>How I want to use it</h3><p class="lx-pre">' + escape(note.goal || "Add a writing goal when you edit this entry.") + '</p>' +
       '<p class="lx-caption">Saved ' + escape(entryDate(note.created)) + '</p></article>' +
-      footerLinks(button("lx-review","Practice recall","primary")+button("lx-pack","Add to a pack")+button("lx-edit","Edit entry")+button("lx-remove","Delete entry","lx-link")) +
+      footerLinks(button("lx-review","Practice this word","primary")+button("lx-pack","Add to a pack")+button("lx-edit","Edit entry")+button("lx-remove","Delete entry","lx-link")) +
       '<div id="lx-confirm" role="status"></div></section>';
     on("#lx-index","click", () => navigate("notebook"));
     on("#lx-edit","click", () => navigate("notebook",{edit:note.id}));
@@ -202,13 +202,15 @@
   D.reviewStatus = () => {
     const queue = getQueue(), now = Date.now();
     const future = queue.find(row => readDate(row.due) > now);
-    return {due:queue.filter(row => readDate(row.due) <= now).length, nextDue:future ? readDate(future.due) : null};
+    const attempt = D.state.lexicalAttempt;
+    return {due:queue.filter(row => readDate(row.due) <= now).length, nextDue:future ? readDate(future.due) : null,
+      resumable:Boolean(attempt && reviewItem(attempt.id))};
   };
   function startAttempt(id, fromStudy = false) {
     if (!reviewItem(id)) return;
     if (D.state.lexicalAttempt?.id !== id) {
       D.state.lexicalAttempt={id,stage:"attempt",answer:"",hinted:false,skipped:false,fromStudy};
-      D.save();
+      D.save(); D.onReviewChange?.();
     }
     attemptView();
   }

@@ -61,7 +61,9 @@
   }
   function writeAddress(replace) {
     if (standalone) {
-      if (window.location.hash!==route) window.history[replace?'replaceState':'pushState'](window.history.state,'',route);
+      if (window.location.hash===route) return;
+      if (replace && window.NovelJourney?.replaceAddressIfOpen?.(route)) return;
+      window.history[replace?'replaceState':'pushState'](window.history.state,'',route);
     } else D.onRouteChange?.(route,replace);
   }
   function focusView() { D.root.focus({preventScroll:true}); window.scrollTo(0,0); }
@@ -162,7 +164,7 @@
       '<section class="hero vocab-hero desk-hero"><div class="hero-copy"><div class="hero-kicker">'+E(first.label)+'</div><h2>'+E(first.title)+'</h2><p>'+E(first.body)+'</p>'+
       '<div class="hero-actions"><a id="desk-continue" class="hero-btn" href="'+E(first.href)+'">'+E(first.action)+'</a>'+(alternate?'<a class="desk-alternate" href="'+E(alternate.href)+'">'+E(alternate.label)+'</a>':'')+'</div>'+(why||'')+
       '</div></section>'+
-      (other.length?'<details class="desk-saved"><summary>Other saved work ('+other.length+')</summary><ul>'+other.map(w=>'<li><a href="'+E(w.href)+'">'+E(w.title)+'</a><small>'+E(w.label)+'</small></li>').join('')+'</ul></details>':'')+
+      (other.length?'<details class="desk-saved"><summary>More saved sessions ('+other.length+')</summary><ul>'+other.map(w=>'<li><a href="'+E(w.href)+'">'+E(w.title)+'</a><small>'+E(w.label)+'</small></li>').join('')+'</ul></details>':'')+
       '<div class="desk-review">'+(due?'<a href="#review">Review '+due+' '+(due===1?'word':'words')+'</a>':nextDue?'<span>Next review · '+E(dateText(nextDue,shortDate))+'</span>':'')+
       (revisit?'<a href="'+E(url('packs',{id:revisit.packId,followup:revisit.id}))+'">Revisit a pack writing brief</a>':'')+
       '<a href="#journey">Practice plan</a><a href="#progress">Practice history</a></div></section>';
@@ -189,6 +191,7 @@
     D.view=view;D.options=opts;document.title=screens[view][0]+' · Novel Studio';
     D.root.dataset.view=view;
     const active=['guided','journey','progress','review'].includes(view)?'home':view;
+    document.getElementById('word-query').hidden=view!=='home';
     document.getElementById('quick-lookup-open').classList.toggle('lookup-current',view==='dictionary'||view==='lexicon');
     document.getElementById('nav').innerHTML=navKeys.map(k=>'<a href="'+url(k)+'"'+(active===k?' aria-current="page"':'')+'>'+D.icon(screens[k][1],17)+'<span>'+screens[k][0]+'</span></a>').join('');
     if (view==='home') home(); else D[view](opts);

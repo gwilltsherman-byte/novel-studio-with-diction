@@ -74,6 +74,7 @@
   function setAddress(track, lesson, push) {
     const hash = address(track, lesson);
     if (location.hash === hash) return;
+    if (!embedded && !push && window.NovelJourney?.replaceAddressIfOpen?.(hash)) return;
     if (push && !embedded) history.pushState(null, "", hash);
     else history.replaceState(null, "", hash);
   }
@@ -96,6 +97,20 @@
     const done = doneSet();
     const count = lessons.filter(item => done.has(selectedKey(track, item.id))).length;
     return count + " of " + lessons.length + " lessons completed";
+  }
+  function filterLessons(track, lessons, currentId, inSheet) {
+    const search = $(inSheet ? "sheet-search" : "lesson-search");
+    const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = lessons.filter(lesson => {
+      const name = fullName(lesson).toLowerCase();
+      return terms.every(term => /^\d+$/.test(term) ? name.match(/\d+/g)?.includes(term) : name.includes(term));
+    });
+    $(inSheet ? "sheet-list" : "lesson-list").replaceChildren(lessonList(track, matches, currentId, inSheet));
+    const status = $(inSheet ? "sheet-progress" : "progress");
+    if (!terms.length) status.textContent = completion(track, lessons);
+    else if (matches.length) status.textContent = matches.length + (matches.length === 1 ? " matching lesson" : " matching lessons");
+    else status.textContent = "No matches in " + tracks[track] + ". Try another title or week.";
+    status.hidden = false;
   }
   // One list builder serves the library sidebar and the course sheet.
   function lessonList(track, lessons, currentId, inSheet) {
@@ -140,23 +155,20 @@
   }
   function showList() {
     const {track, lessons, lesson} = current;
-    $("lesson-list").replaceChildren(lessonList(track, lessons, lesson.id, false));
-    const summary = completion(track, lessons);
-    $("progress").textContent = summary;
-    $("progress").hidden = false;
+    filterLessons(track, lessons, lesson.id, false);
     const label = shortName(track, lesson);
-    $("course-label").textContent = label;
+    $("course-label").textContent = label + " · Change lesson";
     $("course-button").setAttribute("aria-label", label + ", choose a lesson");
     $("course-button").hidden = false;
     const marked = doneSet().has(selectedKey(track, lesson.id));
     $("complete").setAttribute("aria-pressed", String(marked));
-    $("complete-label").textContent = marked ? "Lesson complete" : "Mark lesson complete";
+    $("complete-label").textContent = marked ? "Lesson complete · Undo" : "Mark lesson complete";
     if (courseSheet.isOpen) showSheetTrack(sheetTrack);
   }
 
   // The course sheet holds both courses and every week: one selector instead of two.
   const courseSheet = window.NovelSheet.setup($("course-sheet"), {
-    onOpen() { showSheetTrack(current?.track || "fiction", true); }
+    onOpen() { $("sheet-search").value = ""; showSheetTrack(current?.track || "fiction", true); }
   });
   async function showSheetTrack(track, reveal = false) {
     sheetTrack = track;
@@ -174,14 +186,17 @@
     }
     if (ticket !== sheetTicket) return;
     const currentId = current?.track === track ? current.lesson.id : null;
-    $("sheet-list").replaceChildren(lessonList(track, lessons, currentId, true));
-    $("sheet-progress").textContent = completion(track, lessons) + ".";
+    filterLessons(track, lessons, currentId, true);
     if (reveal) $("sheet-list").querySelector("[aria-current]")?.scrollIntoView({block: "center"});
   }
   document.querySelectorAll("[data-sheet-track]").forEach(button => button.addEventListener("click", () => {
     showSheetTrack(button.dataset.sheetTrack, true);
   }));
   $("course-button").addEventListener("click", event => courseSheet.open(event.currentTarget));
+  $("lesson-search").addEventListener("input", () => {
+    if (current) filterLessons(current.track, current.lessons, current.lesson.id, false);
+  });
+  $("sheet-search").addEventListener("input", () => showSheetTrack(sheetTrack));
 
   function safeLink(raw, label) {
     let url;
