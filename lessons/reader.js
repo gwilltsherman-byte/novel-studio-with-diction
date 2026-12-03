@@ -144,14 +144,13 @@
     const summary = completion(track, lessons);
     $("progress").textContent = summary;
     $("progress").hidden = false;
-    $("course-progress").textContent = tracks[track] + ": " + summary + ".";
     const label = shortName(track, lesson);
     $("course-label").textContent = label;
     $("course-button").setAttribute("aria-label", label + ", choose a lesson");
     $("course-button").hidden = false;
     const marked = doneSet().has(selectedKey(track, lesson.id));
     $("complete").setAttribute("aria-pressed", String(marked));
-    $("complete-label").textContent = marked ? "Completed" : "Mark complete";
+    $("complete-label").textContent = marked ? "Lesson complete" : "Mark lesson complete";
     if (courseSheet.isOpen) showSheetTrack(sheetTrack);
   }
 
@@ -379,7 +378,7 @@
         remember(track, lesson.id);
         render(focus);
       }
-      notify({type: "ns-lesson-change", track, lesson: lesson.id});
+      notify({type: "ns-lesson-change", track, lesson: lesson.id, title: lessonName(lesson)});
       if (action && (!requested || lesson.id === requested)) window.NovelStudy.showActivity(action);
     } catch {
       if (generation !== version) return;
@@ -417,17 +416,13 @@
     writeState(state, true);
     showList();
   });
-  $("workspace").addEventListener("click", event => {
-    if (!embedded || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    notify({type: "ns-lesson-workspace", workspace: "diction"});
-  });
   $("retry").addEventListener("click", () => {
     if (pending) open(pending.track, pending.requested, {action:pending.action});
   });
   window.addEventListener("message", event => {
     if (!embedded || event.source !== window.parent || event.origin !== location.origin) return;
     const data = event.data;
+    if (data?.type === "ns-dismiss-sheets") window.NovelSheet.closeAll();
     if (data?.type === "ns-open-lesson" && isTrack(data.track)) open(data.track, data.lesson, {action:data.action});
     // Choosing Lessons again in the tab bar returns to the top, as on iPhone.
     if (data?.type === "ns-scroll-top") window.scrollTo({top: 0, behavior: data.smooth ? "smooth" : "auto"});

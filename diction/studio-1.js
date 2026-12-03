@@ -50,19 +50,45 @@
   };
   D.icon = (name,size=20) => '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">'+(paths[name]||'')+'</svg>';
   const E=D.esc;
-  const screens={home:['Word practice','book'],journey:['Journey','motion'],guided:['Guided word practice','book'],notebook:['Notebook','notebook'],lexicon:['Word study','lexicon'],progress:['Progress','progress'],review:['Word review','review'],packs:['Packs','layers'],dictionary:['Dictionary','lexicon']};
-  const navKeys=['home','journey','packs','dictionary','notebook','progress'];
-  let embeddedRoute = '#home';
-  const getRoute = () => {
-    let [page,search=''] = embeddedRoute.slice(1).split('?');
-    if (!Object.hasOwn(screens,page)) page='home';
-    const opts=Object.fromEntries(new URLSearchParams(search));
-    return [page,opts];
-  };
+  const screens={home:['Practice','book'],journey:['Practice plan','motion'],guided:['Guided word practice','book'],notebook:['Notebook','notebook'],lexicon:['Word study','lexicon'],progress:['Practice history','progress'],review:['Word review','review'],packs:['Packs','layers'],dictionary:['Dictionary','lexicon']};
+  const navKeys=['home','packs','notebook'];
+  const standalone=window.parent===window;
+  let route='#home', restoring=false;
   const url=(view,opts={})=>{const query=new URLSearchParams(Object.entries(opts).filter(([,v])=>v!=null)).toString();return '#'+view+(query?'?'+query:'');};
-  D.go=(view,opts={})=>{
+  function parseRoute(hash) {
+    const [page,...query]=String(hash||'').slice(1).split('?');
+    return Object.hasOwn(screens,page)?[page,Object.fromEntries(new URLSearchParams(query.join('?')))]:['home',{}];
+  }
+  function writeAddress(replace) {
+    if (standalone) {
+      if (window.location.hash!==route) window.history[replace?'replaceState':'pushState'](window.history.state,'',route);
+    } else D.onRouteChange?.(route,replace);
+  }
+  function focusView() { D.root.focus({preventScroll:true}); window.scrollTo(0,0); }
+  D.openRoute=hash=>{
+    const dest=url(...parseRoute(hash));
+    if (D.view && route===dest) return route;
+    const first=!D.view;
+    if (!first) D.closeQuickLookup?.();
+    route=dest;
+    restoring=true;
+    try { D.render(); } finally { restoring=false; }
+    if (!first) focusView();
+    return route;
+  };
+  // Pack search updates its results in place. Back should return to that exact search.
+  D.replaceRoute=(view,opts)=>{
+    if (view!==D.view) return;
     const dest=url(view,opts);
-    embeddedRoute=dest;D.render();D.root.focus({preventScroll:true});window.scrollTo(0,0);
+    if (dest===route) return;
+    route=dest; D.options={...opts}; writeAddress(true);
+  };
+  D.go=(view,opts={})=>{
+    const dest=url(Object.hasOwn(screens,view)?view:'home',opts), previous=route;
+    route=dest;
+    D.render();
+    if (route===dest && route!==previous) writeAddress(restoring);
+    focusView();
   };
   const dateText=(date,opts)=>new Date(date).toLocaleDateString(undefined,opts);
   const shortDate={month:'short',day:'numeric'};
@@ -128,26 +154,18 @@
       href:roundUrl,action:'Practice 3 words'
     }:{key:'dictionary',label:'Word study',title:'Find your next word',body:'Explore a meaning, then add it to your review queue.',href:'#dictionary',action:'Open dictionary'});
     const alternate=resume && first.key!=='round' ? {label:D.quickRoundInfo?.()?'Resume quick practice':'Practice 3 words',href:roundUrl} : null;
-    const now=Date.now(),reviews=Object.values(D.state.reviews).filter(r=>Number.isFinite(Date.parse(r?.due)));
-    const due=reviews.filter(r=>Date.parse(r.due)<=now).length;
-    const later=reviews.filter(r=>Date.parse(r.due)>now).map(r=>Date.parse(r.due)).sort((a,b)=>a-b)[0];
+    const {due,nextDue}=D.reviewStatus();
     const revisit=D.packDueChallenges()[0];
-    const activePacks=Object.keys(D.state.packs?.enrolled||{}).filter(k=>D.state.packs.enrolled[k]).length;
-    const notebookCount=D.state.notes.length;
-    const card=(icon,title,sub,href)=>'<a class="desk-tool" href="'+E(href)+'"><span class="desk-tool-icon">'+D.icon(icon,20)+'</span><span><strong>'+E(title)+'</strong><small>'+E(sub)+'</small></span></a>';
     const other=work.slice(1).filter(w=>w.href!==alternate?.href);
     const why=item&&'<details class="hero-reason"><summary>Why this word?</summary><p>'+E(item.reason)+'</p><a href="'+E(url('guided',{id:item.id}))+'">Study this word on its own</a></details>';
-    D.root.innerHTML='<section class="desk-wrap"><div class="desk-heading"><h1>Word practice</h1><span class="date">'+E(dateText(now,{weekday:'short',month:'short',day:'numeric'}))+'</span></div>'+
-      '<section class="hero vocab-hero"><div class="hero-copy"><div class="hero-kicker"><i></i>'+E(first.label)+'</div><h2>'+E(first.title)+'</h2><p>'+E(first.body)+'</p>'+
+    D.root.innerHTML='<section class="desk-wrap"><div class="desk-heading"><h1>Word practice</h1></div>'+
+      '<section class="hero vocab-hero desk-hero"><div class="hero-copy"><div class="hero-kicker">'+E(first.label)+'</div><h2>'+E(first.title)+'</h2><p>'+E(first.body)+'</p>'+
       '<div class="hero-actions"><a id="desk-continue" class="hero-btn" href="'+E(first.href)+'">'+E(first.action)+'</a>'+(alternate?'<a class="desk-alternate" href="'+E(alternate.href)+'">'+E(alternate.label)+'</a>':'')+'</div>'+(why||'')+
       '</div></section>'+
       (other.length?'<details class="desk-saved"><summary>Other saved work ('+other.length+')</summary><ul>'+other.map(w=>'<li><a href="'+E(w.href)+'">'+E(w.title)+'</a><small>'+E(w.label)+'</small></li>').join('')+'</ul></details>':'')+
-      '<div class="desk-tools">'+card('motion','Continue journey','Your next pack, review, or writing brief','#journey')+
-      card('layers',activePacks?'My packs':'Explore packs',activePacks?activePacks+' on your shelf':'Find a pack by topic or word',activePacks?url('packs',{shelf:'mine'}):'#packs')+
-      card('notebook','Notebook',notebookCount?notebookCount+' saved '+(notebookCount===1?'word':'words'):'Collect words from your reading','#notebook')+'</div>'+
-      '<div class="desk-review"><span>'+D.icon('time',17)+' '+(due?'<a href="#review">'+due+' word '+(due===1?'review':'reviews')+' due</a>':later?'Next word review · '+E(dateText(later,shortDate)):'Word reviews appear here after practice.')+'</span>'+
+      '<div class="desk-review">'+(due?'<a href="#review">Review '+due+' '+(due===1?'word':'words')+'</a>':nextDue?'<span>Next review · '+E(dateText(nextDue,shortDate))+'</span>':'')+
       (revisit?'<a href="'+E(url('packs',{id:revisit.packId,followup:revisit.id}))+'">Revisit a pack writing brief</a>':'')+
-      '<a href="#lexicon">Browse original word studies</a></div></section>';
+      '<a href="#journey">Practice plan</a><a href="#progress">Practice history</a></div></section>';
   }
   const exportButton=document.getElementById('export-journal');
   exportButton.addEventListener('click',()=>{
@@ -166,16 +184,18 @@
   });
   D.render=()=>{
     D.initQuickLookup?.(document.body);
-    const [view,opts]=getRoute();
+    const [view,opts]=parseRoute(route);
     exportButton.hidden=!(D.state.notes.length||D.state.packs?.journal?.length||D.state.coachWriting?.length||D.state.drafts.guidedWord?.sentence||D.state.quickRound?.draft?.sentence);
-    D.view=view;D.options=opts;document.title=screens[view][0]+' · Diction';
-    D.root.dataset.view=view;let active=view==='guided'&&opts.return==='journey'?'journey':view==='guided'?'home':view==='review'?'notebook':view==='lexicon'?'dictionary':view;
+    D.view=view;D.options=opts;document.title=screens[view][0]+' · Novel Studio';
+    D.root.dataset.view=view;
+    const active=['guided','journey','progress','review'].includes(view)?'home':view;
+    document.getElementById('quick-lookup-open').classList.toggle('lookup-current',view==='dictionary'||view==='lexicon');
     document.getElementById('nav').innerHTML=navKeys.map(k=>'<a href="'+url(k)+'"'+(active===k?' aria-current="page"':'')+'>'+D.icon(screens[k][1],17)+'<span>'+screens[k][0]+'</span></a>').join('');
     if (view==='home') home(); else D[view](opts);
   };
   document.addEventListener('click',event=>{
       const link=event.target.closest('a[href^="#"]');
-      if(event.defaultPrevented||!link)return;
+      if(event.defaultPrevented||event.button>0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||!link)return;
       const hash=link.getAttribute('href');
       if(hash==='#main'){event.preventDefault();D.root.focus();return;}
       const [view,params='']=hash.slice(1).split('?');
@@ -183,13 +203,14 @@
       event.preventDefault();D.go(view,Object.fromEntries(new URLSearchParams(params)));
     });
   window.addEventListener('DOMContentLoaded',()=>{
-    D.render();
+    if (!D.view) D.openRoute(standalone?window.location.hash:D.initialRoute?.());
     D.loadDictionaryEditions().then(changed=>{
       if(!changed)return;
       const editing=D.root.contains(document.activeElement) && document.activeElement.matches('input,textarea,select');
-      const editionShelf=D.view==='packs' && (!Object.keys(D.options).length || (D.options.id?.startsWith('edition/') && !D.options.study && !D.options.challenge && !D.options.followup));
-      if(!editing && (D.view==='home' || D.view==='journey' || editionShelf))D.render();
+      if(!editing && (D.view==='home' || D.view==='journey'))D.render();
+      D.refreshQuickLookup?.();
     });
   });
+  if (standalone) window.addEventListener('hashchange',()=>D.openRoute(window.location.hash));
 })();
 

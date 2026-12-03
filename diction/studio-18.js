@@ -79,10 +79,11 @@
     scrim.className='ql-scrim';scrim.hidden=true;scrim.setAttribute('aria-hidden','true');
     dialog.innerHTML='<div class="ql-top"><h2 id="ql-title">Quick lookup</h2><button class="back" id="ql-close" type="button" aria-label="Close lookup">Close</button></div>'+
       '<form id="ql-form" role="search"><label for="ql-query">Word or phrase</label><input id="ql-query" type="search" autocomplete="off" spellcheck="false" maxlength="180" placeholder="e.g. temper"></form>'+
-      '<div id="ql-results"></div><p id="ql-status" class="ql-status" aria-live="polite" aria-atomic="true"></p>';
+      '<div id="ql-results"></div><p id="ql-status" class="ql-status" aria-live="polite" aria-atomic="true"></p>'+
+      '<a href="#dictionary" class="ql-library" id="ql-library">Browse the dictionary</a>';
     mount.append(scrim,dialog);
     const input=dialog.querySelector('#ql-query'), results=dialog.querySelector('#ql-results'), status=dialog.querySelector('#ql-status');
-    const form=dialog.querySelector('#ql-form'), closeButton=dialog.querySelector('#ql-close');
+    const form=dialog.querySelector('#ql-form'), closeButton=dialog.querySelector('#ql-close'), library=dialog.querySelector('#ql-library');
     let origin,pointerOrigin,inside=false,active=false,native=false,composing=false,word='',senses=[],suggestions=[],limit=3,notesChanged=false;
     const inertSiblings=[];
     function remember() {
@@ -100,8 +101,12 @@
     function update() {
       if(form.hidden)return;
       word='';senses=[];suggestions=[];
-      if(!fold(input.value) || !D.dictionaryData){results.innerHTML='';status.textContent='';return;}
+      const query=input.value.trim();
+      library.href=query?'#dictionary?'+new URLSearchParams({query}):'#dictionary';
+      library.textContent=query?'Search the full dictionary':'Browse the dictionary';
+      if(!fold(query) || !D.dictionaryData){results.innerHTML='';status.textContent='';return;}
       ({word,senses,suggestions}=D.lookupTerm(input.value));
+      if(word){library.href='#dictionary?'+new URLSearchParams({word,query});library.textContent='Open full entry';}
       const esc=D.esc;
       results.innerHTML=(word?'<h3>'+esc(word)+'</h3>':'')+
         (senses.length?'<ol class="ql-senses">'+senses.slice(0,limit).map((s,i)=>{
@@ -119,7 +124,7 @@
       active=true;origin=saved||remember();notesChanged=false;limit=3;
       const recall=['#coach-recall','#lx-attemptform','#pk-skip'].some(s=>D.root.querySelector(s));
       const independent=D.view==='packs' && D.options?.followup && !!D.root.querySelector('[name="passage"]');
-      form.hidden=recall||independent;
+      library.hidden=form.hidden=recall||independent;
       input.value=form.hidden?'':origin.text;
       if(form.hidden){
         results.innerHTML='';
@@ -157,6 +162,7 @@
     trigger.addEventListener('click',()=>{const saved=pointerOrigin;pointerOrigin=null;open(saved);});
     scrim.addEventListener('click',close);
     closeButton.addEventListener('click',close);
+    library.addEventListener('click',close);
     dialog.addEventListener('close',()=>{if(!dialog.open)finish();});
     dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
     dialog.addEventListener('click',e=>{
@@ -197,14 +203,15 @@
       if(!active)return;
       if(e.key==='Escape'){e.preventDefault();close();return;}
       if(e.key==='Tab'&&!native){
-        const stops=form.hidden?[closeButton]:Array.from(dialog.querySelectorAll('button:not(:disabled),input,textarea,summary')).filter(el=>el.offsetWidth||el.offsetHeight);
+        const stops=form.hidden?[closeButton]:Array.from(dialog.querySelectorAll('button:not(:disabled),a[href],input,textarea,summary')).filter(el=>el.offsetWidth||el.offsetHeight);
         const first=stops[0],last=stops.at(-1);
         if((e.shiftKey&&document.activeElement===first)||(!e.shiftKey&&document.activeElement===last)){
           e.preventDefault();(e.shiftKey?last:first).focus();
         }
       }
     });
-    D.refreshQuickLookup=()=>{if(active)update();};
+    D.closeQuickLookup=()=>{if(active)close();};
+    D.refreshQuickLookup=()=>{if(active&&!results.querySelector('#ql-meaning')?.value)update();};
   };
 })();
 

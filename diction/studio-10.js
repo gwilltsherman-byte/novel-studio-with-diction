@@ -12,7 +12,6 @@
   const button = (action, text, cls='secondary') => '<button type="button" data-action="' + action + '" class="' + cls + '">' + esc(text) + '</button>';
   const cachedOnline = new Map();
   let request;
-  let restored=false, restoration;
 
   function lowerBound(heads, query) {
     let lo=0, hi=heads.length;
@@ -29,20 +28,14 @@
   }
   D.dictionary = (options={}) => {
     if (request) { request.abort(); request=null; }
-    if (!restored && typeof D.loadDictionaryEditions==='function') {
-      D.root.innerHTML='<section class="dict-page" id="dict-loading" role="status"><h1>English dictionary</h1><p>Opening your saved editions…</p></section>';
-      const loading=D.root.querySelector('#dict-loading');
-      restoration ||= D.loadDictionaryEditions().catch(()=>false).finally(()=>{restored=true;});
-      restoration.then(()=>{if(loading.isConnected)D.dictionary(options);});
-      return;
-    }
+    if (D.waitForDictionaryEditions('Dictionary',()=>D.dictionary(options))) return;
     const data = D.dictionaryData;
     if (!data) {D.root.innerHTML='<h1>English dictionary</h1><p>The word index could not be opened.</p>';return;}
     const from = {query:String(options.query || '').slice(0,180),page:Math.max(0,Math.floor(Number(options.page)||0))};
     if(options.pack) from.pack=String(options.pack);
     if (options.word && String(options.word).trim()) {entry(data,String(options.word).trim().slice(0,180),from);return;}
     const heads=data.headwords;
-    D.root.innerHTML='<section class="dict-page"><header class="pagehead dict-head"><div><h1>English dictionary</h1><p>Find a word or phrase and choose a meaning to practice.</p></div>'+button('packs','Vocabulary packs')+'</header>'+
+    D.root.innerHTML='<section class="dict-page"><header class="pagehead dict-head"><h1>Dictionary</h1><a href="#lexicon">Browse word studies</a></header>'+
       '<div class="dict-catalog"><form id="dict-search" role="search"><label for="dict-query">Look up a word or phrase</label><div><input type="search" id="dict-query" autocomplete="off" spellcheck="false" maxlength="180" placeholder="e.g. temper" value="'+esc(from.query)+'"><button type="submit" class="primary">Look up</button></div></form>'+
       '<p class="dict-counts">'+fmt(data.counts.headwords)+' indexed entries · '+fmt(data.counts.defined)+' with offline meanings</p></div><div id="dictionary-import"></div>'+
       '<div class="dict-browse" aria-label="Browse by initial letter"><button type="button" data-letter="">All</button>'+
@@ -52,7 +45,7 @@
     const input=q('#dict-query'), result=q('#dict-entries'), pager=q('#dict-pager');
     let page=from.page;
     function open(word) {D.go('dictionary',{...from,word,query:input.value.trim(),page});}
-    function update() {
+    function update(remember=false) {
       const term=folded(input.value);
       const start=term ? lowerBound(heads,term) : 0;
       const end=term ? lowerBound(heads,term+'\uffff') : heads.length;
@@ -63,16 +56,22 @@
       result.innerHTML=total ? '<ul class="dict-grid">'+heads.slice(first,last).map((w,i)=>'<li><button type="button" data-at="'+(first+i)+'">'+esc(w)+'</button></li>').join('')+'</ul>' : '<div class="dict-empty"><h2>Outside this index</h2><p>You can look up this spelling online or record a meaning in your own words.</p>'+button('outside','Open “'+input.value.trim()+'”')+'</div>';
       pager.innerHTML=total>pageSize ? '<button type="button" data-step="-1" '+(first===start?'disabled':'')+'>Previous</button><span>Page '+fmt(page+1)+' of '+fmt(Math.ceil(total/pageSize))+'</span><button type="button" data-step="1" '+(last===end?'disabled':'')+'>Next</button>' : '';
       root.querySelectorAll('[data-letter]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.letter===term)));
+      if (remember) {
+        const opts={};
+        if (from.pack) opts.pack=from.pack;
+        if (input.value.trim()) opts.query=input.value.trim();
+        if (page) opts.page=page;
+        D.replaceRoute('dictionary',opts);
+      }
     }
-    input.oninput=()=>{page=0; update();};
+    input.oninput=()=>{page=0; update(true);};
     q('#dict-search').onsubmit=e=>{e.preventDefault();if (input.value.trim()) open(input.value.trim()); else input.focus();};
     root.addEventListener('click',e=>{
       const b=e.target.closest('button'); if(!b || !root.contains(b)) return;
-      if ('letter' in b.dataset) {input.value=b.dataset.letter;page=0;update();}
+      if ('letter' in b.dataset) {input.value=b.dataset.letter;page=0;update(true);}
       if ('at' in b.dataset) open(heads[Number(b.dataset.at)]);
-      if ('step' in b.dataset) {page+=Number(b.dataset.step);update();q('#dict-count').setAttribute('tabindex','-1');q('#dict-count').focus();}
+      if ('step' in b.dataset) {page+=Number(b.dataset.step);update(true);q('#dict-count').setAttribute('tabindex','-1');q('#dict-count').focus();}
       if (b.dataset.action==='outside') open(input.value.trim());
-      if (b.dataset.action==='packs') D.go('packs');
     });
     update();
     D.showDictionaryImport?.(q('#dictionary-import'),()=>D.dictionary({...from,query:input.value,page}));

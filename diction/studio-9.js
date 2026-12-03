@@ -17,7 +17,7 @@
   const mib=1024*1024, maxBytes=65*mib;
   const editions=new Map();
   D.installedDictionaryEditions = () => editions.values();
-  let base, dbPromise, restoring, busy=false, message='';
+  let base, dbPromise, restoring, restored=false, busy=false, message='';
   const cleanWord=s=>typeof s==='string'?s.trim().normalize('NFC'):'';
   const key=s=>cleanWord(s).toLowerCase();
   function fail(msg){throw new Error(msg);}
@@ -178,9 +178,13 @@
     if(editions.size)rebuild();
     return !!editions.size;
   }
-  D.loadDictionaryEditions=function(){
-    if(!restoring){restoring=restore();return restoring;}
-    return restoring.then(()=>false);
+  D.loadDictionaryEditions=()=>restoring ||= restore().finally(()=>{restored=true;});
+  D.waitForDictionaryEditions=(title,render)=>{
+    if(restored)return false;
+    D.root.innerHTML='<section class="pagehead" role="status"><h1>'+D.esc(title)+'</h1><p>Opening your saved editions…</p></section>';
+    const loading=D.root.firstElementChild;
+    D.loadDictionaryEditions().then(()=>{if(loading.isConnected)render();});
+    return true;
   };
   let watcher;
   function renderAfterChange(){
@@ -268,7 +272,6 @@
       if(!entry.temporary)await stored({remove:id});
       editions.delete(id);rebuild();message=entry.name+' removed. Saved notebook entries remain available.';
     }));
-    D.loadDictionaryEditions().then(changed=>{if(changed&&container.isConnected)refresh();});
   };
 })();
 

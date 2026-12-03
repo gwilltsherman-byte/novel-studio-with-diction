@@ -1,5 +1,4 @@
-// Sheets are native modal dialogs. On a phone they rise from the bottom edge; on a wider
-// screen a sheet marked data-anchor opens beside the control that summoned it.
+// Course selection and word lookup use native modal dialogs.
 (() => {
   "use strict";
 
@@ -13,17 +12,6 @@
     if (embedded) window.parent.postMessage({type:"ns-modal", open}, location.origin);
   }
 
-  function place(dialog, trigger) {
-    dialog.classList.remove("is-anchored");
-    dialog.style.removeProperty("top");
-    dialog.style.removeProperty("right");
-    if (!dialog.hasAttribute("data-anchor") || narrow.matches || !trigger?.isConnected) return;
-    const rect = trigger.getBoundingClientRect();
-    dialog.classList.add("is-anchored");
-    dialog.style.top = Math.round(Math.min(rect.bottom + 8, window.innerHeight - 160)) + "px";
-    dialog.style.right = Math.round(Math.max(12, window.innerWidth - rect.right)) + "px";
-  }
-
   function setup(dialog, {onOpen, onClose} = {}) {
     let returnTo = null;
     function close() {
@@ -33,7 +21,6 @@
       if (dialog.open) return;
       returnTo = trigger || (document.activeElement !== document.body ? document.activeElement : null);
       onOpen?.();
-      place(dialog, trigger);
       try { dialog.showModal(); } catch { dialog.setAttribute("open", ""); }
       openCount++;
       tellStudio(true);
