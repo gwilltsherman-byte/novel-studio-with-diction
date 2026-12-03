@@ -179,14 +179,14 @@
     const last = lastStop(current);
     const focus = tracks.some(t => t.id === prefs().focus) ? prefs().focus : '';
     const canChange = suggested && (focus ? tracks.find(t => t.id === focus).count > 1 : D.packGenerator.count() > 1);
-    D.root.innerHTML = '<section class="journey-view"><header class="journey-head"><div><span class="eyebrow">Chapter '+chapter.toLocaleString()+'</span><h1>Your vocabulary journey</h1></div>'+
+    D.root.innerHTML = '<section class="journey-view"><header class="journey-head"><div><span class="eyebrow">Chapter '+chapter.toLocaleString()+'</span><h1>Practice plan</h1></div>'+
       '<div class="journey-progress"><label for="journey-level">'+done+' of '+chapterSize+' senses tested this chapter</label><progress id="journey-level" max="'+chapterSize+'" value="'+done+'"></progress></div></header>'+
       '<div class="journey-layout"><ol class="journey-path" aria-label="Practice path">'+
       (last ? '<li class="journey-step journey-past"><span class="eyebrow">Last stop</span><p>'+esc(last)+'</p></li>' : '')+
       '<li class="journey-step journey-now"><span class="eyebrow">Your next stop</span>'+stopCard(current)+'</li>'+
       (branch ? '<li class="journey-step journey-branch"><span class="eyebrow">Another path</span><a href="'+esc(branch.href)+'">'+esc(branch.title)+'</a><p>'+esc(branch.words.join(' · '))+'</p></li>' : '')+'</ol>'+
       '<aside class="journey-tools"><section><h2>Why this stop?</h2><p>'+esc(current.why)+'</p></section>'+
-      '<section><h2>Steer your journey</h2><label for="journey-focus">Pack focus</label><select id="journey-focus"><option value="">Adapt to my practice</option>'+
+      '<section><h2>Choose a focus</h2><label for="journey-focus">Pack focus</label><select id="journey-focus"><option value="">Adapt to my practice</option>'+
       tracks.map(t => '<option value="'+esc(t.id)+'"'+(focus===t.id?' selected':'')+'>'+esc(t.title)+'</option>').join('')+'</select>'+
       (canChange ? '<button type="button" class="secondary" id="journey-another">'+(scheduled ? 'Change suggested pack' : 'Try a different pack')+'</button>' : '')+
       '<a href="#packs">Browse every pack</a></section></aside></div></section>';

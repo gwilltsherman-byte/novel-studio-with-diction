@@ -3,7 +3,7 @@
 
   const $ = id => document.getElementById(id);
   const work = $("study-work");
-  let current, units = [], step = 0, view = "learn", session, returnFromSource;
+  let current, units = [], step = 0, session, returnFromSource;
   let generation = 0, banks, loading, dueTimer;
   const positions = new Map();
 
@@ -96,27 +96,12 @@
   function refreshReview() {
     if (!current || !banks) return;
     const info = window.StudySchedule.summary(banks, current.track, current.lesson.id);
-    const reviewStatus = {due:info.globalDue, nextDue:info.nextDue};
+    const reviewStatus = {due:info.globalDue, nextDue:info.nextDue, resumable:window.NovelPractice.hasResume(current.track, current.lesson.id, "review")};
     if (window.parent !== window) {
       window.parent.postMessage({type:"ns-review-status", ...reviewStatus}, location.origin);
     } else {
       window.NovelJourney?.setReviewStatus(reviewStatus);
     }
-    const review = $("due-review");
-    const resumable = window.NovelPractice.hasResume(current.track, current.lesson.id, "review");
-    review.firstChild.textContent = resumable ? "Resume review " : "Review both courses ";
-    $("due-count").textContent = info.globalDue ? String(info.globalDue) : "";
-    const detail = $("due-detail");
-    let note = "";
-    if (info.globalDue) note = info.globalDue + (info.globalDue === 1 ? " question is ready." : " questions are ready.");
-    else if (info.nextDue) {
-      const next = new Date(info.nextDue);
-      const sameDay = next.toDateString() === new Date().toDateString();
-      note = "Next review " + (sameDay ? "today at " + next.toLocaleTimeString(undefined, {hour:"numeric",minute:"2-digit"}) : next.toLocaleDateString(undefined, {month:"short",day:"numeric"})) + ".";
-    }
-    detail.textContent = note;
-    detail.hidden = !note;
-    window.dispatchEvent(new CustomEvent("ns-review-due", {detail:{due:info.globalDue, nextDue:info.nextDue, note}}));
     clearTimeout(dueTimer);
     if (info.nextDue) dueTimer = setTimeout(refreshReview, Math.max(1000, Math.min(2147000000, info.nextDue - Date.now() + 500)));
   }
@@ -178,7 +163,7 @@
     }
     choices.setAttribute("aria-label", question);
     const next = button("Read the lesson", "study-link", () => goStep(1));
-    card.append(node("p", "Opening exercise", "study-kicker"), heading, passage, prompt, choices, response, next);
+    card.append(picker("Opening exercise"), heading, passage, prompt, choices, response, next);
     root.append(card);
     if (moveFocus) focus(heading);
   }
@@ -186,15 +171,16 @@
     if (i > 0 && units[i-1].title === unit.title) return unit.title + " · p. " + unit.first;
     return unit.title;
   }
-  function picker(root) {
-    const label = node("label", "Lesson sections", "section-picker");
+  function picker(caption) {
+    const label = node("label", caption, "section-picker");
     const select = node("select");
+    select.setAttribute("aria-label", caption + ", jump to lesson section");
     select.append(new Option("Opening exercise", "0"));
     units.forEach((unit, i) => select.append(new Option(sectionLabel(unit, i), String(i + 1))));
     select.value = String(step);
     select.addEventListener("change", () => goStep(Number(select.value)));
     label.append(select);
-    root.append(label);
+    return label;
   }
   function words(text) {
     return new Set((text.toLowerCase().match(/[a-z]{4,}/g) || []).filter(word => !["this","that","what","from","with","your","which","page","week","read","first","same","some","into","used","their","they","then","there","words"].includes(word)));
@@ -233,6 +219,7 @@
   function startCheck(unit, card) {
     dispose();
     work.replaceChildren();
+    $("lesson-footer").hidden = true;
     session = window.NovelPractice.mount({root:work,track:current.track,lesson:current.lesson,mode:"section",card,banks:banks || {},onExit:() => show("learn",true),onComplete:grade => {
       dispose(); refreshReview();
       const panel = node("section", null, "guided-result");
@@ -254,15 +241,14 @@
     work.replaceChildren(container);
     if (!step) {
       opener(container, moveFocus);
-      picker(container);
       return;
     }
     const unit = units[step - 1];
     const header = node("div", null, "guided-heading");
     const pages = unit.first === unit.last ? "Page " + unit.first : "Pages " + unit.first + "–" + unit.last;
-    const kicker = node("p","Section " + step + " of " + units.length + " · " + pages,"study-kicker");
+    const contents = picker("Section " + step + " of " + units.length + " · " + pages);
     const title = node("h2", unit.title);
-    header.append(kicker,title);
+    header.append(contents,title);
     const reading = node("div",null,"lesson-body guided-text");
     for (const ref of unit.refs) {
       if (ref.block) reading.append(current.contentBlock(ref.block));
@@ -278,15 +264,14 @@
     container.append(header,reading);
     window.NovelWorkbook?.append(container,{track:current.track,lessonId:current.lesson.id,lesson:current.lesson,unit});
     container.append(actions);
-    picker(container);
     if (moveFocus) focus(title);
   }
 
   function setView(mode) {
-    view = mode;
     for (const btn of document.querySelectorAll("[data-view]")) btn.setAttribute("aria-pressed", String(btn.dataset.view === mode || (["review","apply"].includes(mode) && btn.dataset.view === "practice")));
     $("source-pane").hidden = mode !== "text";
     work.hidden = mode === "text";
+    $("lesson-footer").hidden = !["learn","text"].includes(mode);
     $("return-practice").hidden = !returnFromSource;
     $("look-up").hidden = true;
   }
@@ -338,8 +323,6 @@
   }
 
   for (const btn of document.querySelectorAll("[data-view]")) btn.addEventListener("click", () => { if (current) show(btn.dataset.view,true); });
-  $("due-review").addEventListener("click", () => { if (current) show("review",true); });
-  $("jump-original").addEventListener("click", () => { if (current) show("text"); });
   $("return-practice").addEventListener("click", async () => {
     const origin = returnFromSource;
     if (!origin) return;

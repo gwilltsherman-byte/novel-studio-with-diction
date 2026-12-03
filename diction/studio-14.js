@@ -174,7 +174,7 @@
     const totalGenerated=D.packGenerator?.count()||0;
     const intro=(D.packCatalog?.length||0)+' original craft studies and '+totalGenerated.toLocaleString()+' five-word practice sets across '+tracks.length+' writing focuses.';
     write(top('Writing curriculum','Vocabulary packs',intro)+
-      '<div class="pk-bar"><div class="pk-tabs" role="group" aria-label="Pack shelf"><button id="pk-all" aria-pressed="'+!mine+'">All packs</button><button id="pk-mine" aria-pressed="'+mine+'">My packs</button></div><div class="actions"><a class="secondary" href="#journey">My journey</a>'+btn('pk-new','Create a pack')+'</div></div>'+
+      '<div class="pk-bar"><div class="pk-tabs" role="group" aria-label="Pack shelf"><button id="pk-all" aria-pressed="'+!mine+'">All packs</button><button id="pk-mine" aria-pressed="'+mine+'">My packs</button></div><div class="actions"><a class="secondary" href="#journey">Practice plan</a>'+btn('pk-new','Create a pack')+'</div></div>'+
       '<div class="pk-finder"><label for="pk-search">Find a pack</label><div><input type="search" id="pk-search" aria-controls="pk-results" maxlength="140" placeholder="Word, focus or pack name" value="'+e(startQuery)+'">'+btn('pk-clear','Clear search')+'</div></div>'+
       '<div class="pk-filters">'+(!mine?'<label for="pk-focus">Writing focus</label><select id="pk-focus"><option value="">All focuses</option><option value="craft"'+(focus==='craft'?' selected':'')+'>Original craft studies</option>'+trackOptions+
       (data().custom.length?'<option value="personal"'+(focus==='personal'?' selected':'')+'>Personal packs</option>':'')+'</select>':'')+
@@ -187,14 +187,7 @@
       const found=results(raw,1);
       q('#pk-count').textContent=found.status;q('#pk-results').innerHTML=found.body;
       clear.hidden=!raw;bindPage();
-      // On the standalone page, Back returns to the live query the writer left.
-      // The conversation view uses its own in-memory navigation.
-      try{
-        if(window.location?.hash.split('?')[0]==='#packs'&&window.history?.replaceState){
-          const search=new URLSearchParams(lastBrowse).toString();
-          window.history.replaceState(window.history.state,'','#packs'+(search?'?'+search:''));
-        }
-      }catch{}
+      D.replaceRoute('packs',lastBrowse);
     }
     const keepQuery=()=>lastBrowse.q?{q:lastBrowse.q}:{};
     listen('#pk-all',()=>go(null,keepQuery()));listen('#pk-mine',()=>go(null,{...keepQuery(),shelf:'mine'}));listen('#pk-new',()=>go(null,{create:'1'}));
@@ -245,7 +238,7 @@
       '<section class="panel pk-panel"><h2>Inside the pack</h2><p class="pk-meta">'+newAvailable+' new '+(newAvailable===1?'sense':'senses')+' available this session</p>'+
       (custom?'<div class="actions">'+btn('pk-dict','Find a dictionary word')+btn('pk-add','Write an entry')+btn('pk-rename','Edit pack','back')+'</div>':'')+
       '<details class="pk-contents"><summary>Explore '+ls.length+' word '+(ls.length===1?'sense':'senses')+'</summary>'+ls.map(w=>'<div class="pk-entry"><strong>'+e(w.word)+'</strong><p>'+e(w.sense)+'</p>'+(custom?'<button type="button" data-edit data-value="'+e(w.id)+'">Edit entry</button>':'')+'</div>').join('')+'</details></section></div>'+
-      '<div class="pk-more actions"><a class="secondary" href="#journey">Continue journey</a>'+btn('pk-another','Explore another set')+'</div>'+
+      '<div class="pk-more actions"><a class="secondary" href="#journey">Practice plan</a>'+btn('pk-another','Explore another set')+'</div>'+
       (records.length?'<section class="pk-journal"><h2>Writing from this pack</h2>'+records.map(j=>'<details><summary>'+e(when(j.date))+' · '+(j.completed?'Follow-up completed':Date.parse(j.due)<=Date.now()?'Follow-up due':'Follow-up '+e(when(j.due)))+'</summary><p class="pk-k">Original brief</p><p>'+e(j.prompt)+'</p><blockquote>'+e(j.passage)+'</blockquote><p>'+e(j.rationale)+'</p>'+(j.completed?'<p class="pk-k">Independent follow-up</p><p>'+e(j.followupPrompt)+'</p><blockquote>'+e(j.followupPassage)+'</blockquote><p>'+e(j.followupReason)+'</p>':Date.parse(j.due)<=Date.now()?'<button class="secondary" data-follow data-value="'+e(j.id)+'">Open fresh brief</button>':'')+'</details>').join('')+'</section>':'')+comparisons);
     listen('#pk-back',()=>go(null,lastBrowse));listen('#pk-study',()=>begin(p));listen('#pk-write',()=>go(p,{challenge:'1'}));listen('#pk-enroll',()=>{enroll(p);D.save();detail(p);});
     listen('#pk-another',()=>anotherSet(p));
@@ -283,7 +276,7 @@
     while(a.index<a.ids.length&&!find(a.ids[a.index]))a.index++;
     if(a.stage==='learn'&&a.intro>=a.fresh.length)a.stage='recall';
     if(a.index>=a.ids.length){
-      delete data().active[p.id];D.save();write(backBtn('Back to pack')+top('Pack practice','Word session complete','Your next word reviews are scheduled from your ratings.')+'<div class="panel pk-panel"><h2>Put the words to work</h2><p>Write to a fresh brief. Use whichever words serve your reader.</p><div class="actions">'+btn('pk-apply','Open writing brief','primary')+'<a class="secondary" href="#journey">Continue journey</a>'+btn('pk-another','Explore another set')+'</div></div>');back(p);listen('#pk-apply',()=>go(p,{challenge:'1'}));listen('#pk-another',()=>anotherSet(p));return;
+      delete data().active[p.id];D.save();write(backBtn('Back to pack')+top('Pack practice','Word session complete','Your next word reviews are scheduled from your ratings.')+'<div class="panel pk-panel"><h2>Put the words to work</h2><p>Write to a fresh brief. Use whichever words serve your reader.</p><div class="actions">'+btn('pk-apply','Open writing brief','primary')+'<a class="secondary" href="#journey">Practice plan</a>'+btn('pk-another','Explore another set')+'</div></div>');back(p);listen('#pk-apply',()=>go(p,{challenge:'1'}));listen('#pk-another',()=>anotherSet(p));return;
     }
     const intro=a.stage==='learn',w=intro?find(a.fresh[a.intro]):find(a.ids[a.index]);
     const scope=intro?'New sense '+(a.intro+1)+' of '+a.fresh.length:'Word '+(a.index+1)+' of '+a.ids.length;
@@ -367,6 +360,7 @@
   }
   D.packs=(opts={})=>{
     const p=get(opts.id);
+    if(!p&&!opts.create&&!opts.addNote&&D.waitForDictionaryEditions('Vocabulary packs',()=>D.packs(opts)))return;
     if(p&&(opts.q||opts.page||opts.focus||opts.shelf)){
       lastBrowse=Object.fromEntries(['shelf','focus','q','page'].filter(k=>opts[k]).map(k=>[k,opts[k]]));
     }

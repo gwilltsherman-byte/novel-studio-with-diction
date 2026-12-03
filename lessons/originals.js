@@ -95,11 +95,6 @@
       if (ticket === revision && blob) updateUrl(blob);
     } catch { if (ticket === revision) status.textContent = 'Browser storage is unavailable for original PDFs.'; }
   }
-  document.getElementById('jump-original')?.addEventListener('click', () => {
-    details.open = true;
-    (link.hidden ? picker : link).focus({preventScroll:true});
-    details.scrollIntoView({block:'center'});
-  });
   picker.addEventListener('change', async () => {
     if (importing || !active || !picker.files.length) return;
     const selected = Array.from(picker.files), track = active.track;

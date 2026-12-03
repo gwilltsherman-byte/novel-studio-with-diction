@@ -46,7 +46,7 @@
     const wordCount = new Set(history.map(entry => entry.id).filter(Boolean)).size;
     const dueCount = Object.values(D.state.reviews || {}).filter(review => Date.parse(review?.due) <= Date.now()).length;
     const root = D.root;
-    root.innerHTML = '<div class="pg-view"><header class="pagehead"><h1>Vocabulary progress</h1></header>' +
+    root.innerHTML = '<div class="pg-view"><header class="pagehead"><h1>Practice history</h1></header>' +
       '<dl class="pg-stats">' + stat(count(history.length),"Recall attempts") + stat(count(wordCount),"Senses practiced") + stat(count(dueCount),"Due for review") + '</dl>' +
       '<div class="pg-switch" role="group" aria-label="Practice history">' +
       Object.entries(tabs).map(([key, label]) => '<button type="button" data-pg="' + key + '">' + label + '</button>').join('') + '</div>' +

@@ -15,10 +15,6 @@
       hub.updateDictionReview(D.reviewStatus());
     });
   }
-  function closeLookup() {
-    const dialog = document.getElementById('ql-dialog');
-    if (dialog?.open || dialog?.hasAttribute('open')) dialog.querySelector('#ql-close')?.click();
-  }
   // Refresh a visible notebook list only. Other screens may contain unsaved editing fields.
   function refreshNotebook() {
     if (D.view !== 'notebook' || !D.root.querySelector('#lx-notes')) return;
@@ -75,19 +71,25 @@
   }
 
   D.onReviewChange = reportReviews;
+  D.initialRoute = () => hub.initialWordRoute?.();
+  D.onRouteChange = (route,replace) => hub.wordRouteChanged?.(route,replace);
   hub.register('diction', {
+    openRoute:D.openRoute,
     openContext(request) {
       const word = typeof request?.word === 'string' ? request.word.trim().slice(0, 180) : '';
       if (!word) return;
-      closeLookup();
+      D.closeQuickLookup?.();
       D.go('dictionary', {word, query:word});
     },
-    openReview() { closeLookup(); D.go('review'); },
-    define,
+    openReview() { D.closeQuickLookup?.(); D.go('review'); },
+    async define(term) {
+      await D.loadDictionaryEditions();
+      return define(term);
+    },
     saveSense,
     reviewStatus:D.reviewStatus,
     onVisible:reportReviews,
-    onHidden:closeLookup
+    onHidden:()=>D.closeQuickLookup?.()
   });
   reportReviews();
 })();

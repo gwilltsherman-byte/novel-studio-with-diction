@@ -4,22 +4,29 @@
   if (!window.NovelLearning) return;
   let trigger = document.getElementById("journey-button");
   const standalone = !trigger && window.parent === window
-    ? /\/(lessons|diction)(?:\/index\.html|\/)?$/.exec(window.location.pathname)?.[1]
+    ? /\/(lessons|diction)(?:\/index\.html|\/)?$/.exec(location.pathname)?.[1]
     : null;
   if (!trigger && !standalone) return;
 
-  function studyLocation() {
-    return /^#(fiction|vocabulary)\/(week-(?:[1-9]|1[0-9]|20)|map)$/.exec(location.hash);
+  function currentLesson() {
+    if (standalone !== "lessons") return window.CombinedStudio?.currentLesson?.() ?? null;
+    const reader = window.NovelReader;
+    const current = reader?.current();
+    return current ? {track:current.track, lesson:current.lesson.id, title:reader.lessonName(current.lesson)} : null;
+  }
+  function currentTrack() {
+    return currentLesson()?.track ||
+      (standalone === "diction" || /^#(?:word-tools|vocabulary|lessons\/vocabulary)(?:[/?]|$)/.test(location.hash) ? "vocabulary" : "fiction");
   }
   function appLink(track, action) {
     const target = new URL("../", location.href);
-    const lesson = standalone === "lessons" ? studyLocation() : null;
-    if (action) target.searchParams.set("activity",action);
-    if (standalone === "diction" && (!action || (action === "review" && window.Diction?.reviewStatus?.().due > 0))) {
+    const lesson = currentLesson();
+    if (action) target.searchParams.set("activity", action === "lesson-review" ? "review" : action);
+    const wordReview = standalone === "diction" && action === "review" && window.Diction?.reviewStatus?.();
+    if (standalone === "diction" && (!action || wordReview?.due || wordReview?.nextDue)) {
       target.hash = "word-tools";
     } else {
-      const id = lesson?.[1] === track && (track === "fiction" || lesson[2] !== "map") ? "/" + lesson[2] : "";
-      target.hash = "lessons/" + track + id;
+      target.hash = "lessons/" + track + (lesson?.track === track ? "/" + lesson.lesson : "");
     }
     return target.href;
   }
@@ -30,11 +37,12 @@
     home.textContent = "Novel Studio";
     const updateLink = () => { home.href = appLink(currentTrack()); };
     updateLink();
-    home.addEventListener("click",updateLink);
-    window.addEventListener("hashchange",updateLink);
+    home.addEventListener("click", updateLink);
+    window.addEventListener("ns-lesson-rendered", updateLink);
+    window.addEventListener("hashchange", updateLink);
     trigger = document.createElement("button");
     trigger.id = "journey-button";
-    bar.append(home,trigger);
+    bar.append(home, trigger);
     document.body.prepend(bar);
   }
 
@@ -42,210 +50,175 @@
   dialog.id = "learning-journey";
   dialog.setAttribute("aria-labelledby", "journey-title");
   dialog.innerHTML = `
+    <header class="journey-heading">
+      <h2 id="journey-title" tabindex="-1">Progress</h2>
+      <button type="button" class="journey-close">Close</button>
+    </header>
     <div class="journey-inner">
-      <header class="journey-heading">
-        <h2 id="journey-title" tabindex="-1">Learning progress</h2>
-        <button type="button" class="journey-close">Close</button>
-      </header>
-      <section class="journey-level" aria-labelledby="journey-level-title">
-        <div class="journey-level-row">
-          <h3 id="journey-level-title"></h3>
-          <span class="journey-level-total"></span>
-        </div>
+      <div class="journey-level">
+        <div class="journey-level-row"><strong class="journey-level-name"></strong><span class="journey-level-total"></span></div>
         <progress class="journey-level-bar" aria-label="Experience toward the next level"></progress>
-        <div class="journey-level-caption"><span class="journey-level-next"></span><span class="journey-days"></span></div>
-        <p class="journey-latest" hidden></p>
+      </div>
+      <section class="journey-lesson" aria-labelledby="journey-lesson-title" hidden>
+        <p class="journey-caption journey-context"></p>
+        <h3 id="journey-lesson-title"></h3>
+        <ul class="journey-lesson-marks" aria-label="Lesson milestones"></ul>
       </section>
-      <section class="journey-section" aria-labelledby="journey-quests">
-        <div class="journey-section-title"><h3 id="journey-quests">Today’s challenges</h3><span class="journey-quest-count"></span></div>
-        <ul class="journey-quest-list"></ul>
-      </section>
-      <section class="journey-section" aria-labelledby="journey-course-title">
-        <h3 id="journey-course-title">Your courses</h3>
-        <div class="journey-tracks"></div>
+      <div class="journey-review">
+        <button type="button" class="journey-action journey-review-action"></button>
+        <p class="journey-note" hidden></p>
+      </div>
+      <section class="journey-practice" aria-labelledby="journey-practice-title">
+        <h3 id="journey-practice-title">Practice</h3>
+        <div class="journey-actions">
+          <button type="button" class="journey-action" data-track="fiction">Practice fiction</button>
+          <button type="button" class="journey-action" data-track="vocabulary">Practice vocabulary</button>
+          <button type="button" class="journey-action journey-apply"></button>
+        </div>
       </section>
       <details class="journey-record">
-        <summary>Skills and milestones</summary>
-        <p>Questions you have answered independently, counted once per skill.</p>
-        <dl class="journey-skills"></dl>
-        <p class="journey-memory"></p>
-        <ul class="journey-milestones" aria-label="Lifetime milestones"></ul>
-        <p class="journey-rewards">Your first successful recall or distinction earns 4 XP. Applying a skill earns 6 XP. Successfully recalling it on a later day earns 8 more.</p>
+        <summary>Practice record</summary>
+        <div class="journey-record-columns">
+          <section aria-labelledby="journey-courses">
+            <h3 id="journey-courses">Course totals</h3>
+            <p class="journey-totals"></p>
+            <table aria-labelledby="journey-courses">
+              <thead><tr><th scope="col">Course</th><th scope="col">XP</th><th scope="col">Recalled later</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Fiction</th><td class="journey-fiction-xp"></td><td class="journey-fiction-retained"></td></tr>
+                <tr><th scope="row">Vocabulary</th><td class="journey-vocabulary-xp"></td><td class="journey-vocabulary-retained"></td></tr>
+              </tbody>
+            </table>
+          </section>
+          <section aria-labelledby="journey-skills"><h3 id="journey-skills">Independent answers by skill</h3><ul class="journey-skills-list"></ul></section>
+          <section aria-labelledby="journey-today"><h3 id="journey-today">Today’s goals</h3><ul class="journey-today-list"></ul></section>
+          <section aria-labelledby="journey-milestones"><h3 id="journey-milestones">Lifetime milestones</h3><ul class="journey-lifetime-list"></ul></section>
+        </div>
       </details>
-      <p class="journey-storage" hidden></p>
+      <p class="journey-storage" hidden>Your progress is available for this visit. Your browser could not save it on this device.</p>
     </div>`;
   document.body.append(dialog);
-
   const find = selector => dialog.querySelector(selector);
-  const el = (tag, className, text) => {
+  function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (text) node.textContent = text;
     return node;
-  };
-
-  const triggerLabel = el("span", "journey-trigger-label", "Progress");
-  const triggerLevel = el("span", "journey-trigger-level");
-  trigger.replaceChildren(triggerLabel, triggerLevel);
+  }
+  const triggerLabel = element("span", "journey-trigger-label", "Progress");
+  const triggerLevel = element("span", "journey-trigger-level");
+  const icon = trigger.querySelector(".cs-tab-icon");
+  if (icon) trigger.replaceChildren(icon, triggerLabel, triggerLevel);
+  else trigger.replaceChildren(triggerLabel, triggerLevel);
   trigger.type = "button";
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-controls", dialog.id);
   trigger.setAttribute("aria-expanded", "false");
-  const announcement = el("span", "journey-visually-hidden");
+  const announcement = element("span", "journey-visually-hidden");
   announcement.setAttribute("role", "status");
-  announcement.setAttribute("aria-live", "polite");
   document.body.append(announcement);
 
   let snapshot = window.NovelLearning.snapshot();
   let scheduled = null;
-  const goals = [
-    {key:"attempts", title:"Practice three prompts", hint:"Try three different prompts from memory.", action:"practice", button:"Practice"},
-    {key:"applications", title:"Put a skill to use", hint:"Apply an idea in your own example, then check it against the model.", action:"apply", button:"Try an application"},
-    {key:"retained", title:"Remember it later", hint:"Recall a previously practiced item after a night away.", action:"review", button:"Review due"}
-  ];
-  const skills = {recall:"Recall",compare:"Distinguish",apply:"Apply"};
-
-  function currentTrack() {
-    return standalone === "diction" || /^#(?:word-tools|vocabulary)$|^#(?:lessons\/)?vocabulary(?:\/|$)/.test(location.hash) ? "vocabulary" : "fiction";
+  const names = {fiction:"Fiction", vocabulary:"Vocabulary"};
+  function recordRow(list, label) {
+    const row = element("li");
+    const status = element("span", "journey-status");
+    row.append(element("span", "", label), status);
+    list.append(row);
+    return status;
   }
+  const marks = Object.entries({
+    recalled:"Recall or distinguish independently",
+    applied:"Apply the skill in your own example",
+    retained:"Recall it independently on a later day"
+  }).map(([key, label]) => ({key, status:recordRow(find(".journey-lesson-marks"), label)}));
+  const goals = Object.entries({
+    attempts:"Practice three different prompts", applications:"Apply a skill independently", retained:"Recall a prompt on a later day"
+  }).map(([key, label]) => ({key, status:recordRow(find(".journey-today-list"), label)}));
+  const skills = Object.entries({recall:"Recall", compare:"Distinguish", apply:"Apply"})
+    .map(([key, label]) => ({key, count:recordRow(find(".journey-skills-list"), label)}));
+  const lifetime = [
+    ["First independent application", d => d.totals.applications > 0],
+    ["First later-day recall", d => d.totals.retained > 0],
+    ["Later-day recall in both courses", d => d.tracks.fiction.retained > 0 && d.tracks.vocabulary.retained > 0]
+  ].map(([label, earned]) => ({earned, status:recordRow(find(".journey-lifetime-list"), label)}));
 
   function start(action, track) {
     dialog.close();
-    if (standalone) {
+    if (!standalone) {
+      window.dispatchEvent(new CustomEvent("ns-journey-action", {detail:{action, track}}));
+    } else if (standalone === "lessons" && track === currentLesson()?.track && window.NovelStudy?.showActivity) {
+      window.NovelStudy.showActivity(action === "lesson-review" ? "review" : action);
+    } else {
       location.assign(appLink(track,action));
-      return;
     }
-    window.dispatchEvent(new CustomEvent("ns-journey-action", {detail:{action,track}}));
   }
-
-  const goalNodes = {};
-  for (const goal of goals) {
-    const item = el("li", "journey-quest");
-    const score = el("span", "journey-quest-score");
-    const description = el("div", "journey-quest-description");
-    const heading = el("h4", "", goal.title);
-    const hint = el("p", "", goal.hint);
-    const action = el("button", "journey-action", goal.button);
-    action.type = "button";
-    action.addEventListener("click", () => {
-      const actionName = goal.key === "retained" && action.dataset.buildReview === "true" ? "practice" : goal.action;
-      start(actionName, currentTrack());
-    });
-    description.append(heading, hint, action);
-    item.append(score, description);
-    find(".journey-quest-list").append(item);
-    goalNodes[goal.key] = {item, score, hint, action};
+  for (const button of dialog.querySelectorAll("[data-track]")) {
+    button.addEventListener("click", () => start("practice", button.dataset.track));
   }
-
-  const tracks = {};
-  for (const [id, name] of Object.entries({fiction:"Fiction", vocabulary:"Vocabulary"})) {
-    const card = el("div", "journey-track");
-    const title = el("h4", "", name);
-    const record = el("p", "journey-track-record");
-    const action = el("button", "journey-practice", "Practice " + name.toLowerCase());
-    action.type = "button";
-    action.addEventListener("click", () => start("practice", id));
-    card.append(title, record, action);
-    find(".journey-tracks").append(card);
-    tracks[id] = record;
-  }
-
-  const skillNodes = {};
-  for (const [key, name] of Object.entries(skills)) {
-    const group = el("div");
-    const count = el("dd");
-    group.append(el("dt", "", name), count);
-    find(".journey-skills").append(group);
-    skillNodes[key] = count;
-  }
-
-  const milestones = [
-    {title:"First application", description:"Apply a skill independently.", target:1, value:d => d.totals.applications},
-    {title:"Remembered later", description:"Recall one item on a later day.", target:1, value:d => d.totals.retained},
-    {title:"Across both courses", description:"Recall an item on a later day in each course.", target:2,
-      value:d => Number(d.tracks.fiction.retained > 0) + Number(d.tracks.vocabulary.retained > 0)}
-  ].map(milestone => {
-    const row = el("li");
-    const description = el("span", "journey-milestone-description");
-    description.append(el("strong", "", milestone.title), el("span", "", milestone.description));
-    const progress = el("span", "journey-milestone-progress");
-    row.append(description, progress);
-    find(".journey-milestones").append(row);
-    return {...milestone, progress};
-  });
+  find(".journey-apply").addEventListener("click", () => start("apply", currentTrack()));
+  find(".journey-review-action").addEventListener("click", () => start(currentLesson() ? "lesson-review" : "review", currentTrack()));
 
   function when(time) {
     const date = new Date(time);
     const today = new Date();
     const tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate()+1);
+    tomorrow.setDate(today.getDate() + 1);
     if (date.toDateString() === today.toDateString()) return "today at " + date.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
     if (date.toDateString() === tomorrow.toDateString()) return "tomorrow";
     return date.toLocaleDateString(undefined,{month:"short",day:"numeric"});
   }
-
-  function render(data) {
-    triggerLevel.textContent = "Lv. " + data.level.number;
-    trigger.setAttribute("aria-label", "Learning progress, level " + data.level.number);
-    find("#journey-level-title").textContent = "Level " + data.level.number;
-    find(".journey-level-total").textContent = data.xp.toLocaleString() + " XP";
-    const bar = find(".journey-level-bar");
-    bar.max = data.level.required;
-    bar.value = data.level.earned;
-    find(".journey-level-next").textContent = (data.level.required - data.level.earned) + " XP to level " + (data.level.number+1);
-    find(".journey-days").textContent = data.totals.days + (data.totals.days === 1 ? " practice day" : " practice days");
-    let completed = 0;
-    for (const goal of goals) {
-      const {item,score} = goalNodes[goal.key];
-      const target = data.today.targets[goal.key];
-      const count = Math.min(data.today[goal.key], target);
-      const done = count >= target;
-      item.classList.toggle("journey-complete", done);
-      score.textContent = done ? "✓" : count + "/" + target;
-      score.setAttribute("aria-label", done ? "Complete" : count + " of " + target);
-      if (done) completed++;
-    }
-    find(".journey-quest-count").textContent = completed + " of " + goals.length + " complete";
-
-    let reviewHint = "After a later-day recall, this challenge records what you remembered.";
-    if (scheduled?.due > 0) {
-      reviewHint = scheduled.due + (scheduled.due === 1 ? " review item is due." : " review items are due.") + " Later-day recalls count toward this challenge.";
-    } else if (scheduled?.nextDue > Date.now()) {
-      reviewHint = "Your next review is due " + when(scheduled.nextDue) + ". Later-day recalls count here.";
-    } else if (data.eligibleReviews > 0) {
-      reviewHint = "Return to a prompt you practiced on an earlier day and try it from memory.";
-    } else if (data.nextReviewAt > Date.now()) {
-      reviewHint = "A past prompt can count toward this challenge " + when(data.nextReviewAt) + ".";
-    } else if (!data.totals.attempts) {
-      reviewHint = "Practice a prompt today, then recall it on a later day.";
-    }
-    goalNodes.retained.hint.textContent = reviewHint;
-    const reviewAction = goalNodes.retained.action;
-    const buildReview = !scheduled?.due && !scheduled?.nextDue && !data.totals.attempts;
-    reviewAction.dataset.buildReview = String(buildReview);
-    reviewAction.textContent = buildReview ? "Practice for later" : scheduled && !scheduled.due ? "Review schedule" : "Review due";
-
-    for (const [id, field] of Object.entries(tracks)) {
-      const track = data.tracks[id];
-      field.textContent = track.xp.toLocaleString() + " XP · " + track.retained.toLocaleString() + " remembered later";
-    }
-    for (const [kind, count] of Object.entries(skillNodes)) count.textContent = data.skills[kind].toLocaleString();
-    const retained = data.totals.retained;
-    find(".journey-memory").textContent = retained === 1 ? "1 distinct question recalled successfully on a later day." : retained.toLocaleString() + " distinct questions recalled successfully on a later day.";
-    for (const milestone of milestones) {
-      const count = Math.min(milestone.value(data),milestone.target);
-      milestone.progress.textContent = count === milestone.target ? "Earned" : count + " / " + milestone.target;
-      milestone.progress.classList.toggle("journey-earned", count === milestone.target);
-    }
-    const storage = find(".journey-storage");
-    storage.hidden = data.storageAvailable;
-    if (!storage.hidden) storage.textContent = "Progress is available for this visit. Your browser could not save it on this device.";
+  function setStatus(node, done, pending) {
+    node.textContent = done ? "Achieved" : pending;
+    node.classList.toggle("journey-achieved", done);
   }
-
+  function render() {
+    const {level} = snapshot;
+    triggerLevel.textContent = "Lv. " + level.number;
+    trigger.setAttribute("aria-label", "Progress, level " + level.number);
+    find(".journey-level-name").textContent = "Level " + level.number;
+    find(".journey-level-total").textContent = (level.required - level.earned) + " XP to level " + (level.number + 1);
+    find(".journey-level-bar").max = level.required;
+    find(".journey-level-bar").value = level.earned;
+    const lesson = currentLesson();
+    find(".journey-lesson").hidden = !lesson;
+    if (lesson) {
+      find(".journey-context").textContent = "Current " + names[lesson.track].toLowerCase() + " lesson";
+      find("#journey-lesson-title").textContent = lesson.title;
+      const achievements = snapshot.lessons?.[lesson.track]?.[lesson.lesson];
+      for (const {key, status} of marks) setStatus(status, achievements?.[key] > 0, "Not yet");
+    }
+    const queue = lesson && !standalone ? scheduled?.lessons : scheduled;
+    const reviewAction = find(".journey-review-action");
+    if (lesson) {
+      reviewAction.textContent = queue?.resumable ? "Resume lesson review" : "Review both courses";
+    } else {
+      reviewAction.textContent = queue?.due ? "Review due items" : "Review schedule";
+    }
+    const note = find(".journey-note");
+    note.textContent = queue?.due ? queue.due + (queue.due === 1 ? " item due" : " items due")
+      : queue?.nextDue > Date.now() ? "Next review " + when(queue.nextDue) : "";
+    note.hidden = !note.textContent;
+    find(".journey-apply").textContent = "Apply a " + currentTrack() + " skill";
+    const days = snapshot.totals.days;
+    find(".journey-totals").textContent = snapshot.xp.toLocaleString() + " XP across " + days.toLocaleString() + (days === 1 ? " practice day" : " practice days");
+    for (const track of Object.keys(names)) {
+      find(".journey-" + track + "-xp").textContent = snapshot.tracks[track].xp.toLocaleString();
+      find(".journey-" + track + "-retained").textContent = snapshot.tracks[track].retained.toLocaleString();
+    }
+    for (const {key, count} of skills) count.textContent = snapshot.skills[key].toLocaleString();
+    for (const {key, status} of goals) {
+      const target = snapshot.today.targets[key], count = Math.min(target, snapshot.today[key]);
+      setStatus(status, count >= target, count + " of " + target);
+    }
+    for (const {earned, status} of lifetime) setStatus(status, earned(snapshot), "Not yet");
+    find(".journey-storage").hidden = snapshot.storageAvailable;
+  }
   function refresh() {
     if (standalone === "diction" && window.Diction?.reviewStatus) scheduled = window.Diction.reviewStatus();
     snapshot = window.NovelLearning.snapshot();
-    render(snapshot);
+    render();
   }
   trigger.addEventListener("click", () => {
     refresh();
@@ -260,42 +233,28 @@
     const rect = dialog.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
   });
-
   window.addEventListener("ns-learning-progress", event => {
     const previous = snapshot;
     snapshot = event.detail;
-    render(snapshot);
+    render();
     const gain = snapshot.xp - previous.xp;
     if (gain <= 0) return;
-    const message = snapshot.level.number > previous.level.number
+    announcement.textContent = snapshot.level.number > previous.level.number
       ? "Level " + snapshot.level.number + " reached."
-      : snapshot.today.retained > previous.today.retained
-      ? "Later-day recall recorded."
-      : gain + " XP earned.";
-    announcement.textContent = message;
-    const latest = find(".journey-latest");
-    latest.hidden = false;
-    latest.textContent = snapshot.level.number > previous.level.number
-      ? "Just reached level " + snapshot.level.number
-      : snapshot.today.retained > previous.today.retained
-      ? "Latest gain · +" + gain + " XP for later-day recall"
-      : "Latest gain · +" + gain + " XP";
-    trigger.title = message + " Open learning progress.";
-    // Keep earned feedback inside the existing control so the question never moves.
+      : snapshot.today.retained > previous.today.retained ? "Later-day recall recorded." : gain + " XP earned.";
     triggerLevel.dataset.gain = "+" + gain + " XP";
     triggerLevel.classList.remove("journey-gain");
     void triggerLevel.offsetWidth;
     triggerLevel.classList.add("journey-gain");
   });
   window.addEventListener("focus", refresh);
+  window.addEventListener("ns-lesson-rendered", render);
+  window.addEventListener("hashchange", render);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   window.NovelJourney = {
-    // The phone layout opens progress from a lesson's compact menu.
     open() { trigger.click(); },
-    setReviewStatus(value) {
-      scheduled = value;
-      render(snapshot);
-    }
+    refreshContext:render,
+    setReviewStatus(value) { scheduled = value; render(); }
   };
-  render(snapshot);
+  render();
 })();

@@ -84,7 +84,7 @@
       if (round) round.draft=draft; else D.state.drafts.guidedWord=draft;
       D.save();
     };
-    const back = journey ? '<a href="#journey" class="back">Back to journey</a>' : '<a href="#home" class="back">'+(round?'Pause round':'Word practice')+'</a>';
+    const back = journey ? '<a href="#journey" class="back">Back to practice plan</a>' : '<a href="#home" class="back">'+(round?'Pause round':'Word practice')+'</a>';
     const surface = '<section class="coach-page">' + back +
       (round && card ? '<div class="coach-round-meter"><span>Word '+(round.events.length+1)+' of '+roundSize+'</span><progress aria-label="Words finished this round" max="'+roundSize+'" value="'+round.events.length+'"></progress></div>' : '') +
       '<p role="status" class="coach-status"' + (message ? '' : ' hidden') + '>' + e(message) + '</p>';
