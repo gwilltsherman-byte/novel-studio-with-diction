@@ -3,8 +3,9 @@
 
   if (window.NovelLearning) return;
   const changeEvent = "ns-learning-progress";
-  // In the combined app, both workspaces use one live ledger. An independently opened
-  // workspace uses the same storage format and receives normal cross-tab storage events.
+  // In the combined app, Word tools records into the host page's live ledger. Word tools
+  // opened on its own uses the same storage format and receives normal cross-tab storage events.
+  // Entries from the former fiction and vocabulary lessons still count toward XP and levels.
   try {
     const host = window.parent;
     if (host !== window && host.location.origin === window.location.origin && host.NovelLearning) {
@@ -112,7 +113,6 @@
     if (cached && cached.value.today.date === day && now >= cached.at && now < cached.until) return cached.value;
     const today = {date:day, attempts:0, applications:0, retained:0, targets:{attempts:3, applications:1, retained:1}};
     const tracks = {fiction:tally(), vocabulary:tally()};
-    const lessons = {fiction:{}, vocabulary:{}};
     const totals = {days:0, attempts:0, applications:0, retained:0, openers:0};
     const skills = {recall:0, compare:0, apply:0};
     const byItem = new Map(), days = new Set();
@@ -125,7 +125,7 @@
     for (const history of byItem.values()) {
       history.sort((a,b) => a.first - b.first);
       const first = history[0], track = tracks[first.track];
-      let seen = false, successful = false, remembered = false, prior = null, successKind;
+      let seen = false, successful = false, remembered = false, prior = null;
       for (const item of history) {
         if (!item.retry) {
           days.add(item.day);
@@ -141,7 +141,6 @@
             if (item.grade === "good") {
               if (!successful) {
                 successful = true;
-                successKind = item.kind;
                 skills[item.kind]++;
                 track.xp += item.kind === "apply" ? 6 : 4;
                 if (item.kind === "apply") track.applications++;
@@ -160,15 +159,6 @@
       if (seen && first.type === "attempt") {
         track.attempts++;
         if (remembered) track.retained++;
-        // The reader uses track/lesson/card keys; standalone word practice has its own IDs.
-        const route = /^(fiction|vocabulary)\/(week-(?:[1-9]|1[0-9]|20)|map)\/[^/]+$/.exec(first.id);
-        if (successful && route && route[1] === first.track && (route[2] !== "map" || first.track === "fiction")) {
-          const course = lessons[first.track];
-          const lesson = course[route[2]] ||= {recalled:0,applied:0,retained:0};
-          if (successKind === "apply") lesson.applied++;
-          else lesson.recalled++;
-          if (remembered) lesson.retained++;
-        }
         const eligibleAt = Math.max(prior.last + minDelay, prior.day === day ? midnightAfter(now) : 0);
         if (eligibleAt <= now) eligibleReviews++;
         else if (nextReviewAt === null || eligibleAt < nextReviewAt) nextReviewAt = eligibleAt;
@@ -178,7 +168,7 @@
     for (const metric of ["attempts","applications","retained"]) totals[metric] = tracks.fiction[metric] + tracks.vocabulary[metric];
     const xp = tracks.fiction.xp + tracks.vocabulary.xp;
     const level = {number:1 + Math.floor(xp / levelSize), earned:xp % levelSize, required:levelSize};
-    const value = {xp, level, today, tracks, lessons, totals, skills, eligibleReviews, nextReviewAt, storageAvailable:durable};
+    const value = {xp, level, today, tracks, totals, skills, eligibleReviews, nextReviewAt, storageAvailable:durable};
     cached = {value, at:now, until:Math.min(midnightAfter(now),nextReviewAt ?? Infinity)};
     return value;
   }

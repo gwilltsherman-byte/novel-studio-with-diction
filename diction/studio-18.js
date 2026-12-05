@@ -39,7 +39,7 @@
     }
     return lo;
   }
-  // One lookup serves the quick-lookup dialog here and the definition sheet inside a lesson.
+  // One lookup serves the quick-lookup dialog and the dictionary search.
   let lookupIndex, lookupDefined=[];
   D.lookupTerm = (query,limit=5) => {
     const term=fold(query),data=D.dictionaryData;
