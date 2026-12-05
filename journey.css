@@ -61,8 +61,6 @@
 #learning-journey .journey-level-bar::-webkit-progress-bar { border-radius:1rem; background:var(--journey-line); }
 #learning-journey .journey-level-bar::-webkit-progress-value { border-radius:1rem; background:var(--journey-accent); }
 #learning-journey .journey-level-bar::-moz-progress-bar { border-radius:1rem; background:var(--journey-accent); }
-#learning-journey .journey-caption { color:var(--journey-muted); font-size:.8rem; font-weight:600; }
-#learning-journey #journey-lesson-title { margin:.18rem 0 .5rem; overflow-wrap:anywhere; }
 #learning-journey ul { list-style:none; padding:0; }
 #learning-journey li {
   display:flex; justify-content:space-between; align-items:baseline; gap:.8rem;
@@ -71,7 +69,6 @@
 #learning-journey .journey-status { flex:none; text-align:right; }
 #learning-journey .journey-achieved { color:var(--journey-accent); font-weight:650; }
 #learning-journey .journey-review { padding:.8rem 0 .6rem; border-top:1px solid var(--journey-line); }
-#learning-journey .journey-lesson:not([hidden]) + .journey-review { border-top:0; }
 #learning-journey .journey-queues { display:grid; gap:.45rem; margin-top:.55rem; }
 #learning-journey .journey-queue {
   display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0 .75rem;
@@ -82,18 +79,10 @@
 #learning-journey .journey-action {
   text-align:start; padding:.45rem 0; text-decoration:underline; text-underline-offset:.22em; text-decoration-thickness:1px;
 }
-#learning-journey .journey-practice { border-top:1px solid var(--journey-line); padding:.8rem 0 .35rem; }
-#learning-journey .journey-actions { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 1.1rem; margin-top:.1rem; }
 #learning-journey .journey-record { border-top:1px solid var(--journey-line); }
 #learning-journey summary { display:list-item; padding:.65rem .15rem; }
 #learning-journey .journey-record-columns { display:grid; gap:1rem; padding:.3rem 0 .6rem; }
 #learning-journey .journey-record h3 { font-size:1.2rem; }
-#learning-journey .journey-totals { margin:.3rem 0; color:var(--journey-muted); font-size:.9rem; }
-#learning-journey table { border-collapse:collapse; width:100%; font-size:.9rem; font-variant-numeric:tabular-nums; }
-#learning-journey th, #learning-journey td { padding:.35rem .15rem; text-align:end; border-bottom:1px solid var(--journey-line); }
-#learning-journey thead th { color:var(--journey-muted); font-size:.83rem; font-weight:600; }
-#learning-journey th:first-child { text-align:start; }
-#learning-journey tbody th { font-weight:500; }
 #learning-journey .journey-record li:last-child { border-bottom:0; }
 #learning-journey .journey-storage { padding:.5rem 0; }
 @media (hover:hover) {
